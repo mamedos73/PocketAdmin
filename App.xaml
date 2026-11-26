@@ -6,6 +6,28 @@
                 <ResourceDictionary Source="Resources/Styles/Colors.xaml" />
                 <ResourceDictionary Source="Resources/Styles/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- Общая палитра страниц PocketAdmin. -->
+            <Color x:Key="DashboardText">#F2F5FC</Color>
+            <Style TargetType="ContentPage" ApplyToDerivedTypes="True">
+                <Setter Property="BackgroundColor" Value="#0D1420" />
+            </Style>
+            <Style x:Key="DashboardTitle" TargetType="Label">
+                <Setter Property="TextColor" Value="{StaticResource DashboardText}" />
+                <Setter Property="FontFamily" Value="OpenSansSemibold" />
+                <Setter Property="FontSize" Value="29" />
+            </Style>
+            <Style x:Key="DashboardHeading" TargetType="Label" BasedOn="{StaticResource DashboardTitle}">
+                <Setter Property="FontSize" Value="18" />
+            </Style>
+            <Style x:Key="DashboardMuted" TargetType="Label">
+                <Setter Property="TextColor" Value="#B1BDD0" />
+                <Setter Property="FontSize" Value="14" />
+            </Style>
+            <Style x:Key="DashboardCard" TargetType="Border">
+                <Setter Property="BackgroundColor" Value="#161F2F" />
+                <Setter Property="Stroke" Value="#29374B" />
+                <Setter Property="StrokeShape" Value="RoundRectangle 16" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

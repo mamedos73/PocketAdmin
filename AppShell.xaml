@@ -1,11 +1,59 @@
-<Shell
-    x:Class="PocketAdmin.AppShell"
-    xmlns:local="clr-namespace:PocketAdmin"
-    Title="PocketAdmin">
-
-    <ShellContent
-        Title="Home"
-        ContentTemplate="{DataTemplate local:MainPage}"
-        Route="MainPage" />
-
+<Shell x:Class="PocketAdmin.AppShell"
+       xmlns:local="clr-namespace:PocketAdmin"
+       Title="PocketAdmin"
+       Shell.NavBarIsVisible="False"
+       Shell.FlyoutBehavior="Disabled"
+       Shell.TabBarBackgroundColor="#141D2B"
+       Shell.TabBarForegroundColor="#6EE7D2"
+       Shell.TabBarTitleColor="#6EE7D2"
+       Shell.TabBarUnselectedColor="#B1BDD0">
+    <!-- Shell сохраняет отдельную вкладку для каждого раздела. -->
+    <TabBar>
+        <ShellContent Title="Обзор" Route="overview" ContentTemplate="{DataTemplate local:MainPage}" />
+        <ShellContent Title="Терминал" Route="terminal">
+            <ShellContent.ContentTemplate>
+                <DataTemplate>
+                    <ContentPage SafeAreaEdges="Container">
+                        <VerticalStackLayout Padding="20,24" Spacing="16" MaximumWidthRequest="640">
+                            <Label Text="Терминал" Style="{StaticResource DashboardTitle}"
+                                   SemanticProperties.HeadingLevel="Level1" />
+                            <Border Style="{StaticResource DashboardCard}" Padding="16">
+                                <Label Text="В демонстрационном режиме доступен только обзор сервера. Потом здесь можно будет выполнять команды по SSH." Style="{StaticResource DashboardMuted}" />
+                            </Border>
+                        </VerticalStackLayout>
+                    </ContentPage>
+                </DataTemplate>
+            </ShellContent.ContentTemplate>
+        </ShellContent>
+        <ShellContent Title="Файлы" Route="files">
+            <ShellContent.ContentTemplate>
+                <DataTemplate>
+                    <ContentPage SafeAreaEdges="Container">
+                        <VerticalStackLayout Padding="20,24" Spacing="16" MaximumWidthRequest="640">
+                            <Label Text="Файлы" Style="{StaticResource DashboardTitle}"
+                                   SemanticProperties.HeadingLevel="Level1" />
+                            <Border Style="{StaticResource DashboardCard}" Padding="16">
+                                <Label Text="Здесь появится список файлов и папок сервера." Style="{StaticResource DashboardMuted}" />
+                            </Border>
+                        </VerticalStackLayout>
+                    </ContentPage>
+                </DataTemplate>
+            </ShellContent.ContentTemplate>
+        </ShellContent>
+        <ShellContent Title="Настройки" Route="settings">
+            <ShellContent.ContentTemplate>
+                <DataTemplate>
+                    <ContentPage SafeAreaEdges="Container">
+                        <VerticalStackLayout Padding="20,24" Spacing="16" MaximumWidthRequest="640">
+                            <Label Text="Настройки" Style="{StaticResource DashboardTitle}"
+                                   SemanticProperties.HeadingLevel="Level1" />
+                            <Border Style="{StaticResource DashboardCard}" Padding="16">
+                                <Label Text="PocketAdmin 0.1.0" Style="{StaticResource DashboardMuted}" />
+                            </Border>
+                        </VerticalStackLayout>
+                    </ContentPage>
+                </DataTemplate>
+            </ShellContent.ContentTemplate>
+        </ShellContent>
+    </TabBar>
 </Shell>
