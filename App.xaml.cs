@@ -13,6 +13,12 @@ public partial class App : Application
 
 	protected override Window CreateWindow(IActivationState? activationState)
 	{
-		return new Window(new AppShell());
+		var shell = new AppShell();
+		var window = new Window(shell);
+		// После возврата из фона возобновляем опрос только при сохранённом сеансе.
+		window.Stopped += (_, _) => shell.ViewModel.SetForeground(false);
+		window.Resumed += (_, _) => shell.ViewModel.SetForeground(true);
+		window.Destroying += (_, _) => shell.ViewModel.SetForeground(false);
+		return window;
 	}
 }

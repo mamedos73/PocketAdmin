@@ -130,6 +130,34 @@ public sealed class SshService : ISshService
         }
     }
 
+    public Task<ServerTelemetry> ReadTelemetryAsync(CancellationToken cancellationToken) =>
+        // SSH.NET открывает канал синхронно даже перед асинхронным чтением.
+        Task.Run(() => ReadTelemetryCoreAsync(cancellationToken), cancellationToken);
+
+    private async Task<ServerTelemetry> ReadTelemetryCoreAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var connection = client;
+        if (connection?.IsConnected != true)
+            throw new SshConnectionLostException();
+
+        try
+        {
+            using var command = connection.CreateCommand(UbuntuTelemetry.Command);
+            command.CommandTimeout = CommandTimeout;
+            await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (command.ExitStatus != 0 || string.IsNullOrWhiteSpace(command.Result))
+                throw new SshUserException("Сервер не вернул снимок показателей.");
+            return UbuntuTelemetry.Parse(command.Result);
+        }
+        catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
+            (error is SocketException or SshConnectionException || !connection.IsConnected))
+        {
+            throw new SshConnectionLostException();
+        }
+    }
+
     public async Task DisconnectAsync()
     {
         var previous = client;
@@ -172,3 +200,5 @@ public sealed class SshService : ISshService
 }
 
 internal sealed class SshUserException(string message) : Exception(message);
+
+internal sealed class SshConnectionLostException : Exception;

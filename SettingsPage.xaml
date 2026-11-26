@@ -39,7 +39,7 @@
                     <Label Text="{Binding SettingsStatus}" Style="{StaticResource DashboardMuted}" />
                 </VerticalStackLayout>
             </Border>
-            <Label Text="PocketAdmin 0.2.1" Style="{StaticResource DashboardMuted}" />
+            <Label Text="PocketAdmin 0.3.0" Style="{StaticResource DashboardMuted}" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

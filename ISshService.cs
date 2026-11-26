@@ -7,5 +7,6 @@ public interface ISshService
 {
     bool IsConnected { get; }
     Task<ServerInfo> ConnectAsync(SshEndpoint endpoint, byte[] key, string? passphrase, IProgress<string> progress);
+    Task<ServerTelemetry> ReadTelemetryAsync(CancellationToken cancellationToken);
     Task DisconnectAsync();
 }

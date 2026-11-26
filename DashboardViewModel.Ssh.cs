@@ -35,8 +35,9 @@ public sealed partial class DashboardViewModel
     public bool HasServerInfo => serverInfo is not null;
     public string ServerName => serverInfo?.HostName ?? "";
     public string ServerKernel => serverInfo is null ? "" : $"Ядро Linux · {serverInfo.Kernel}";
-    public string ServerUptime => serverInfo is null ? "" :
-        $"Время работы · {serverInfo.Uptime.Days} д. {serverInfo.Uptime.Hours} ч. {serverInfo.Uptime.Minutes} мин.";
+    public string ServerUptime => (telemetry is null ? serverInfo?.Uptime : telemetry.Uptime) is TimeSpan uptime
+        ? $"Время работы · {uptime.Days} д. {uptime.Hours} ч. {uptime.Minutes} мин. {uptime.Seconds} с."
+        : "Время работы недоступно";
     public bool CanEnterPassphrase => !isBusy && !HasServerInfo;
     public string SettingsStatus => settingsStatus;
     public string EndpointStatus => endpointStatus;
@@ -67,6 +68,8 @@ public sealed partial class DashboardViewModel
         endpoint = LoadEndpoint();
         (Host, Port, User, Fingerprint) = (endpoint.Host, endpoint.Port.ToString(CultureInfo.InvariantCulture),
             endpoint.User, endpoint.Fingerprint);
+        RefreshMetricsCommand = new Command(RequestRefresh, CanRefreshMetrics);
+        ToggleConnectionLogCommand = new Command(ToggleConnectionLog);
 
         ToggleConnectionCommand = new Command(async () => await RunAsync(ToggleConnectionAsync, ShowConnectionError), () => !isBusy);
         SaveSettingsCommand = new Command(async () => await RunAsync(SaveSettingsAsync, SetEndpointStatus), () => !isBusy);
@@ -124,6 +127,7 @@ public sealed partial class DashboardViewModel
             SetConnectionStatus("Подключено по SSH");
             AddConnectionLog("Результат: соединение установлено, сведения о сервере получены.");
             RefreshSession();
+            StartMonitoring();
         }
         finally
         {
@@ -250,8 +254,12 @@ public sealed partial class DashboardViewModel
 
     private async Task DisconnectAsync()
     {
-        await ssh.DisconnectAsync();
         serverInfo = null;
+        if (monitoringCancellation is { } cancellation)
+            await cancellation.CancelAsync();
+        await monitoringTask;
+        await ssh.DisconnectAsync();
+        ResetTelemetry("Подключитесь к серверу, чтобы получить показатели.");
         SetConnectionStatus("Отключено");
         RefreshSession();
     }
@@ -350,6 +358,8 @@ public sealed partial class DashboardViewModel
     {
         SetConnectionStatus(message);
         AddConnectionLog($"Ошибка: {message}");
+        if (!IsConnectionLogExpanded)
+            ToggleConnectionLog();
     }
 
     private void AddConnectionLog(string message)

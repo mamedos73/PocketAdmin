@@ -6,8 +6,10 @@ public partial class AppShell : Shell
 	{
 		InitializeComponent();
 		// Обзор и настройки используют один сеанс SSH и общую модель представления.
-		var viewModel = new DashboardViewModel(new SshService());
-		OverviewTab.ContentTemplate = new DataTemplate(() => new MainPage(viewModel));
-		SettingsTab.ContentTemplate = new DataTemplate(() => new SettingsPage(viewModel));
+		ViewModel = new DashboardViewModel(new SshService());
+		OverviewTab.ContentTemplate = new DataTemplate(() => new MainPage(ViewModel));
+		SettingsTab.ContentTemplate = new DataTemplate(() => new SettingsPage(ViewModel));
 	}
+
+	internal DashboardViewModel ViewModel { get; }
 }
