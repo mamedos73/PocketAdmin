@@ -24,14 +24,26 @@
                     <Label Text="Ubuntu · SSH через Tailscale" Style="{StaticResource DashboardMuted}" />
                     <Label Text="{Binding ServerKernel}" IsVisible="{Binding HasServerInfo}" Style="{StaticResource DashboardMuted}" />
                     <Label Text="{Binding ServerUptime}" IsVisible="{Binding HasServerInfo}" Style="{StaticResource DashboardMuted}" />
-                    <Label Text="{Binding ConnectionStatus}" TextColor="{Binding ConnectionColor}"
-                           FontSize="13" FontFamily="OpenSansSemibold" />
                     <Entry Text="{Binding Passphrase}" Placeholder="Парольная фраза ключа (если есть)"
                            IsPassword="True" IsEnabled="{Binding CanEnterPassphrase}"
                            IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
                     <Button Text="{Binding ConnectionAction}" Command="{Binding ToggleConnectionCommand}"
                             Margin="0,4,0,0" BackgroundColor="#6EE7D2" TextColor="#0A2524"
                             FontFamily="OpenSansSemibold" CornerRadius="12" MinimumHeightRequest="48" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <ActivityIndicator IsRunning="{Binding IsConnecting}" IsVisible="{Binding IsConnecting}"
+                                           Color="#6EE7D2" WidthRequest="20" HeightRequest="20" />
+                        <Label Grid.Column="1" Text="{Binding ConnectionStatus}" TextColor="{Binding ConnectionColor}"
+                               FontSize="13" FontFamily="OpenSansSemibold" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <Border Style="{StaticResource DashboardCard}" Padding="16" IsVisible="{Binding HasConnectionLog}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="Журнал подключения" Style="{StaticResource DashboardHeading}"
+                           SemanticProperties.HeadingLevel="Level2" />
+                    <Label Text="{Binding ConnectionLog}" Style="{StaticResource DashboardMuted}" FontSize="13" />
                 </VerticalStackLayout>
             </Border>
 

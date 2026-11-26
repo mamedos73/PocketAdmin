@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Sockets;
 using Renci.SshNet;
 using Renci.SshNet.Common;
+using Renci.SshNet.Messages.Transport;
 
 namespace PocketAdmin;
 
@@ -13,12 +14,13 @@ public sealed class SshService : ISshService
 
     public bool IsConnected => client?.IsConnected == true;
 
-    public async Task<ServerInfo> ConnectAsync(SshEndpoint endpoint, byte[] key, string? passphrase)
+    public async Task<ServerInfo> ConnectAsync(SshEndpoint endpoint, byte[] key, string? passphrase, IProgress<string> progress)
     {
         await DisconnectAsync();
 
         // Разбор зашифрованного ключа выполняется вне потока интерфейса.
         using var privateKey = await Task.Run(() => ReadKey(key, passphrase));
+        progress.Report("Ключ Ed25519 открыт.");
         var connectionInfo = new PrivateKeyConnectionInfo(endpoint.Host, endpoint.Port, endpoint.User, privateKey)
         {
             Timeout = ConnectTimeout
@@ -31,6 +33,14 @@ public sealed class SshService : ISshService
         }
         var candidate = new SshClient(connectionInfo) { KeepAliveInterval = TimeSpan.FromSeconds(30) };
         bool hostKeyRejected = false;
+        int receivedIdentification = 0;
+        int checkedHostKey = 0;
+        EventHandler<SshIdentificationEventArgs> onIdentification = (_, _) =>
+        {
+            Interlocked.Exchange(ref receivedIdentification, 1);
+            progress.Report("TCP: соединение установлено, сервер ответил по SSH.");
+        };
+        candidate.ServerIdentificationReceived += onIdentification;
 
         // Проверяем заранее сверенный отпечаток до отправки данных аутентификации.
         candidate.HostKeyReceived += (_, args) =>
@@ -38,12 +48,26 @@ public sealed class SshService : ISshService
             args.CanTrust = string.Equals("SHA256:" + args.FingerPrintSHA256.TrimEnd('='),
                 endpoint.Fingerprint, StringComparison.Ordinal);
             hostKeyRejected = !args.CanTrust;
+            if (Interlocked.Exchange(ref checkedHostKey, 1) == 0)
+            {
+                progress.Report("Проверка отпечатка ключа сервера Ed25519.");
+                if (args.CanTrust)
+                {
+                    progress.Report("Отпечаток сервера подтверждён.");
+                    progress.Report("Аутентификация: ожидаем подтверждение ключа пользователя.");
+                }
+            }
         };
 
         try
         {
+            progress.Report("TCP: подключение к серверу и ожидание ответа SSH.");
             using (var deadline = new CancellationTokenSource(ConnectTimeout))
                 await candidate.ConnectAsync(deadline.Token);
+            if (!candidate.IsConnected)
+                throw new SshUserException("SSH-сеанс завершился до подтверждения аутентификации.");
+
+            progress.Report("Аутентификация пройдена. Читаем сведения об Ubuntu.");
 
             // Фиксированные команды читают только сведения о системе.
             string hostName = await ReadAsync(candidate, "hostname");
@@ -68,14 +92,39 @@ public sealed class SshService : ISshService
         }
         catch (Exception error) when (error is OperationCanceledException or SshOperationTimeoutException or TimeoutException)
         {
-            throw new SshUserException("Истекло время ожидания SSH. Проверьте доступность сервера через Tailscale.");
+            string stage = Volatile.Read(ref receivedIdentification) == 0
+                ? "TCP или ответа SSH. Проверьте Tailscale, доступность сервера и порт."
+                : Volatile.Read(ref checkedHostKey) == 0
+                    ? "обмена ключами SSH."
+                    : candidate.IsConnected ? "ответа на команду чтения." : "аутентификации SSH.";
+            throw new SshUserException($"Истекло время ожидания {stage}");
         }
-        catch (Exception error) when (error is SocketException or SshConnectionException or IOException)
+        catch (SocketException error)
         {
-            throw new SshUserException("Соединение с сервером прервано или недоступно. Проверьте Tailscale, адрес и порт.");
+            throw new SshUserException(error.SocketErrorCode switch
+            {
+                SocketError.ConnectionRefused => "Сервер отклонил TCP-соединение. Проверьте порт и доступность службы SSH.",
+                SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain => "Не удалось разрешить адрес сервера. Проверьте имя и DNS в Tailscale.",
+                SocketError.NetworkUnreachable or SocketError.HostUnreachable => "Нет маршрута до сервера. Проверьте подключение Tailscale на телефоне.",
+                SocketError.TimedOut => "Сервер не ответил на сетевое соединение вовремя. Проверьте Tailscale и порт SSH.",
+                _ => "Сетевое соединение прервано. Проверьте Tailscale, адрес и порт."
+            });
+        }
+        catch (SshConnectionException error) when (error.DisconnectReason == DisconnectReason.KeyExchangeFailed)
+        {
+            throw new SshUserException("Обмен ключами SSH не удался. Проверьте, что сервер предлагает ключ хоста Ed25519.");
+        }
+        catch (SshException)
+        {
+            throw new SshUserException("SSH-сеанс прерван или сервер отклонил обмен. Проверьте последний этап в журнале.");
+        }
+        catch (IOException)
+        {
+            throw new SshUserException("Не удалось прочитать ответ SSH. Проверьте доступность сервера через Tailscale.");
         }
         finally
         {
+            candidate.ServerIdentificationReceived -= onIdentification;
             if (client != candidate)
                 await Task.Run(candidate.Dispose);
         }

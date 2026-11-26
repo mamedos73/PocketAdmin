@@ -23,6 +23,7 @@
                            Style="{StaticResource DashboardMuted}" />
                     <Button Text="Сохранить настройки" Command="{Binding SaveSettingsCommand}"
                             BackgroundColor="#6EE7D2" TextColor="#0A2524" CornerRadius="12" MinimumHeightRequest="48" />
+                    <Label Text="{Binding EndpointStatus}" Style="{StaticResource DashboardMuted}" />
                 </VerticalStackLayout>
             </Border>
             <Border Style="{StaticResource DashboardCard}" Padding="16">
@@ -35,10 +36,10 @@
                             BackgroundColor="#6EE7D2" TextColor="#0A2524" CornerRadius="12" MinimumHeightRequest="48" />
                     <Button Text="Удалить ключ из приложения" Command="{Binding RemoveKeyCommand}"
                             BackgroundColor="#29374B" TextColor="{StaticResource DashboardText}" CornerRadius="12" MinimumHeightRequest="48" />
+                    <Label Text="{Binding SettingsStatus}" Style="{StaticResource DashboardMuted}" />
                 </VerticalStackLayout>
             </Border>
-            <Label Text="{Binding SettingsStatus}" Style="{StaticResource DashboardMuted}" />
-            <Label Text="PocketAdmin 0.2.0" Style="{StaticResource DashboardMuted}" />
+            <Label Text="PocketAdmin 0.2.1" Style="{StaticResource DashboardMuted}" />
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

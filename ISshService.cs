@@ -6,6 +6,6 @@ public sealed record ServerInfo(string HostName, string Kernel, TimeSpan Uptime)
 public interface ISshService
 {
     bool IsConnected { get; }
-    Task<ServerInfo> ConnectAsync(SshEndpoint endpoint, byte[] key, string? passphrase);
+    Task<ServerInfo> ConnectAsync(SshEndpoint endpoint, byte[] key, string? passphrase, IProgress<string> progress);
     Task DisconnectAsync();
 }
