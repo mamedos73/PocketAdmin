@@ -10,7 +10,7 @@ public sealed class SshService : ISshService
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(5);
-    private SshClient? client;
+    private volatile SshClient? client;
 
     public bool IsConnected => client?.IsConnected == true;
 
@@ -157,6 +157,17 @@ public sealed class SshService : ISshService
             throw new SshConnectionLostException();
         }
     }
+
+    public Task<SshTerminalChannel> OpenTerminalAsync(uint columns, uint rows) => Task.Run(() =>
+    {
+        var connection = client;
+        if (connection?.IsConnected != true)
+            throw new SshConnectionLostException();
+
+        // PTY работает на отдельном канале того же соединения, что и мониторинг.
+        var stream = connection.CreateShellStream("xterm-256color", columns, rows, 0, 0, 32768);
+        return new SshTerminalChannel(stream, () => ReferenceEquals(client, connection) && connection.IsConnected);
+    });
 
     public async Task DisconnectAsync()
     {

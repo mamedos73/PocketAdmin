@@ -16,7 +16,10 @@ public sealed record CpuCounters(ulong Total, ulong Idle)
 }
 
 public sealed record MemoryUsage(ulong TotalKiB, ulong AvailableKiB);
-public sealed record DiskUsage(string Device, string Mount, string Usage);
+public sealed record DiskUsage(string Device, string Mount, string Usage, string FileSystem = "", bool IsTechnical = false)
+{
+    public string Description => FileSystem.Length == 0 ? Device : $"{Device} · {FileSystem}";
+}
 public sealed record MonitoredService(string Name, string Unit, string Status, bool IsActive);
 public sealed record ServerTelemetry(
     CpuCounters? Cpu, string? Processor, int? LogicalCores, MemoryUsage? Memory,
@@ -33,7 +36,7 @@ internal static partial class UbuntuTelemetry
         printf '\n@stat\n'; cat /proc/stat 2>/dev/null
         printf '\n@cpuinfo\n'; cat /proc/cpuinfo 2>/dev/null
         printf '\n@memory\n'; cat /proc/meminfo 2>/dev/null
-        printf '\n@disks\n'; timeout 2s df -Pk -x tmpfs -x devtmpfs -x squashfs 2>/dev/null
+        printf '\n@disks\n'; timeout 2s df -aPTk 2>/dev/null
         printf '\n@temperature\n'
         for chip in /sys/class/hwmon/hwmon*; do
             [ -r "$chip/name" ] || continue
@@ -124,12 +127,19 @@ internal static partial class UbuntuTelemetry
         foreach (string line in lines)
         {
             var match = DiskLine().Match(line);
-            if (match.Success && ulong.TryParse(match.Groups["size"].Value, out ulong size)
-                && ulong.TryParse(match.Groups["used"].Value, out ulong used))
-            {
-                disks.Add(new DiskUsage(match.Groups["device"].Value, match.Groups["mount"].Value,
-                    $"{FormatSize(used)} из {FormatSize(size)} · {match.Groups["percent"].Value}"));
-            }
+            if (!match.Success)
+                continue;
+            string type = match.Groups["type"].Value;
+            bool hasCapacity = ulong.TryParse(match.Groups["size"].Value, out ulong size)
+                && size > 0;
+            string usage = hasCapacity && ulong.TryParse(match.Groups["used"].Value, out ulong used)
+                ? $"{FormatSize(used)} из {FormatSize(size)} · {match.Groups["percent"].Value}"
+                : "Ёмкость не указана";
+            // В расширенном режиме видны также системные и виртуальные точки монтирования.
+            bool technical = !hasCapacity || type is "tmpfs" or "devtmpfs" or "squashfs"
+                or "proc" or "sysfs" or "devpts" or "ramfs";
+            disks.Add(new DiskUsage(match.Groups["device"].Value, match.Groups["mount"].Value,
+                usage, type, technical));
         }
         return disks;
     }
@@ -192,7 +202,7 @@ internal static partial class UbuntuTelemetry
         _ => $"{kiB} КиБ"
     };
 
-    [GeneratedRegex(@"^(?<device>.+?)\s+(?<size>\d+)\s+(?<used>\d+)\s+-?\d+\s+(?<percent>\d+%)\s+(?<mount>.+)$",
+    [GeneratedRegex(@"^(?<device>.+?)\s+(?<type>\S+)\s+(?<size>\d+|-)\s+(?<used>\d+|-)\s+(?:-?\d+|-)\s+(?<percent>\d+%|-)\s+(?<mount>.+)$",
         RegexOptions.CultureInvariant)]
     private static partial Regex DiskLine();
 }

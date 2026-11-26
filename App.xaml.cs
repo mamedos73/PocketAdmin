@@ -18,7 +18,11 @@ public partial class App : Application
 		// После возврата из фона возобновляем опрос только при сохранённом сеансе.
 		window.Stopped += (_, _) => shell.ViewModel.SetForeground(false);
 		window.Resumed += (_, _) => shell.ViewModel.SetForeground(true);
-		window.Destroying += (_, _) => shell.ViewModel.SetForeground(false);
+		window.Destroying += (_, _) =>
+		{
+			shell.ShutdownTerminal();
+			shell.ViewModel.SetForeground(false);
+		};
 		return window;
 	}
 }

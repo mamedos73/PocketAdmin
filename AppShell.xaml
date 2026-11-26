@@ -10,7 +10,7 @@
     <!-- Shell сохраняет отдельную вкладку для каждого раздела. -->
     <TabBar>
         <ShellContent x:Name="OverviewTab" Title="Обзор" Route="overview" />
-        <ShellContent Title="Терминал" Route="terminal">
+        <ShellContent x:Name="TerminalTab" Title="Терминал" Route="terminal">
             <ShellContent.ContentTemplate>
                 <DataTemplate>
                     <ContentPage SafeAreaEdges="Container">
@@ -18,7 +18,7 @@
                             <Label Text="Терминал" Style="{StaticResource DashboardTitle}"
                                    SemanticProperties.HeadingLevel="Level1" />
                             <Border Style="{StaticResource DashboardCard}" Padding="16">
-                                <Label Text="Интерактивный терминал появится в следующей версии." Style="{StaticResource DashboardMuted}" />
+                                <Label Text="Интерактивный терминал доступен на Android." Style="{StaticResource DashboardMuted}" />
                             </Border>
                         </VerticalStackLayout>
                     </ContentPage>

@@ -95,6 +95,12 @@
             <Border Style="{StaticResource DashboardCard}" Padding="14">
                 <VerticalStackLayout Spacing="10">
                     <Label Text="Диски" Style="{StaticResource DashboardHeading}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Технические файловые системы" VerticalTextAlignment="Center"
+                               Style="{StaticResource DashboardMuted}" />
+                        <Switch Grid.Column="1" IsToggled="{Binding ShowTechnicalFileSystems}"
+                                SemanticProperties.Description="Показать технические файловые системы" />
+                    </Grid>
                     <Label Text="Данные о дисках недоступны" IsVisible="{Binding HasNoDisks}"
                            Style="{StaticResource DashboardMuted}" />
                     <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Disks}">
@@ -102,7 +108,7 @@
                             <DataTemplate x:DataType="local:DiskUsage">
                                 <VerticalStackLayout Spacing="3">
                                     <Label Text="{Binding Mount}" TextColor="{StaticResource DashboardText}" FontFamily="OpenSansSemibold" />
-                                    <Label Text="{Binding Device}" Style="{StaticResource DashboardMuted}" FontSize="12" />
+                                    <Label Text="{Binding Description}" Style="{StaticResource DashboardMuted}" FontSize="12" />
                                     <Label Text="{Binding Usage}" TextColor="#F2BA7A" FontSize="14" />
                                 </VerticalStackLayout>
                             </DataTemplate>

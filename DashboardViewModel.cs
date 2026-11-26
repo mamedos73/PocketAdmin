@@ -35,7 +35,23 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
         : "Данные о памяти недоступны";
     public string MemoryAvailable => telemetry?.Memory is { } memory
         ? $"Доступно: {UbuntuTelemetry.FormatSize(memory.AvailableKiB)}" : "";
-    public IReadOnlyList<DiskUsage> Disks => telemetry?.Disks ?? [];
+    private bool showTechnicalFileSystems;
+    public bool ShowTechnicalFileSystems
+    {
+        get => showTechnicalFileSystems;
+        set
+        {
+            if (showTechnicalFileSystems == value)
+                return;
+            showTechnicalFileSystems = value;
+            Notify();
+            Notify(nameof(Disks));
+            Notify(nameof(HasNoDisks));
+        }
+    }
+
+    public IReadOnlyList<DiskUsage> Disks => telemetry is null ? [] : ShowTechnicalFileSystems
+        ? telemetry.Disks : telemetry.Disks.Where(disk => !disk.IsTechnical).ToArray();
     public bool HasNoDisks => Disks.Count == 0;
     public IReadOnlyList<MonitoredService> Services => telemetry?.Services ?? [];
     public bool HasNoServices => Services.Count == 0;
