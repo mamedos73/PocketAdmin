@@ -9,7 +9,7 @@
        Shell.TabBarUnselectedColor="#B1BDD0">
     <!-- Shell сохраняет отдельную вкладку для каждого раздела. -->
     <TabBar>
-        <ShellContent Title="Обзор" Route="overview" ContentTemplate="{DataTemplate local:MainPage}" />
+        <ShellContent x:Name="OverviewTab" Title="Обзор" Route="overview" />
         <ShellContent Title="Терминал" Route="terminal">
             <ShellContent.ContentTemplate>
                 <DataTemplate>
@@ -18,7 +18,7 @@
                             <Label Text="Терминал" Style="{StaticResource DashboardTitle}"
                                    SemanticProperties.HeadingLevel="Level1" />
                             <Border Style="{StaticResource DashboardCard}" Padding="16">
-                                <Label Text="В демонстрационном режиме доступен только обзор сервера. Потом здесь можно будет выполнять команды по SSH." Style="{StaticResource DashboardMuted}" />
+                                <Label Text="Интерактивный терминал появится в следующей версии." Style="{StaticResource DashboardMuted}" />
                             </Border>
                         </VerticalStackLayout>
                     </ContentPage>
@@ -40,20 +40,6 @@
                 </DataTemplate>
             </ShellContent.ContentTemplate>
         </ShellContent>
-        <ShellContent Title="Настройки" Route="settings">
-            <ShellContent.ContentTemplate>
-                <DataTemplate>
-                    <ContentPage SafeAreaEdges="Container">
-                        <VerticalStackLayout Padding="20,24" Spacing="16" MaximumWidthRequest="640">
-                            <Label Text="Настройки" Style="{StaticResource DashboardTitle}"
-                                   SemanticProperties.HeadingLevel="Level1" />
-                            <Border Style="{StaticResource DashboardCard}" Padding="16">
-                                <Label Text="PocketAdmin 0.1.0" Style="{StaticResource DashboardMuted}" />
-                            </Border>
-                        </VerticalStackLayout>
-                    </ContentPage>
-                </DataTemplate>
-            </ShellContent.ContentTemplate>
-        </ShellContent>
+        <ShellContent x:Name="SettingsTab" Title="Настройки" Route="settings" />
     </TabBar>
 </Shell>

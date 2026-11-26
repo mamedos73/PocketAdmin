@@ -1,15 +1,12 @@
 using System.ComponentModel;
-using System.Windows.Input;
 
 namespace PocketAdmin;
 
 public sealed record ServerMetric(string Name, string Value, string Detail, double Progress, Color Accent);
 public sealed record ServerService(string Name, string Detail, bool IsActive);
 
-public sealed class DashboardViewModel : INotifyPropertyChanged
+public sealed partial class DashboardViewModel : INotifyPropertyChanged
 {
-    private bool isConnected;
-
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public IReadOnlyList<ServerMetric> Metrics { get; } =
@@ -27,22 +24,4 @@ public sealed class DashboardViewModel : INotifyPropertyChanged
         new("PostgreSQL", "postgresql", false)
     ];
 
-    public string ConnectionStatus => isConnected ? "Демо-сеанс активен" : "Отключено";
-    public string ConnectionAction => isConnected ? "Отключиться" : "Подключиться к серверу";
-    public Color ConnectionColor => Color.FromArgb(isConnected ? "#6EE7D2" : "#B1BDD0");
-    public ICommand ToggleConnectionCommand { get; }
-
-    public DashboardViewModel()
-    {
-        ToggleConnectionCommand = new Command(ToggleConnection);
-    }
-
-    // Меняем локальное состояние и уведомляем привязки XAML.
-    private void ToggleConnection()
-    {
-        isConnected = !isConnected;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ConnectionStatus)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ConnectionAction)));
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ConnectionColor)));
-    }
 }

@@ -9,7 +9,7 @@
                        SemanticProperties.HeadingLevel="Level1" />
                 <Border Grid.Column="1" VerticalOptions="Center" Padding="10,5"
                         BackgroundColor="#17343A" StrokeThickness="0" StrokeShape="RoundRectangle 8">
-                    <Label Text="ДЕМО" TextColor="#85E9DA" FontSize="11"
+                    <Label Text="SSH" TextColor="#85E9DA" FontSize="11"
                            FontFamily="OpenSansSemibold" CharacterSpacing="1" />
                 </Border>
             </Grid>
@@ -18,18 +18,24 @@
                 <VerticalStackLayout Spacing="9">
                     <Label Text="СЕРВЕР" Style="{StaticResource DashboardMuted}"
                            FontSize="11" CharacterSpacing="1.6" />
-                    <Label Text="ubuntu-demo" TextColor="{StaticResource DashboardText}"
+                    <Label Text="{Binding ServerName}" IsVisible="{Binding HasServerInfo}" TextColor="{StaticResource DashboardText}"
                            FontSize="24" FontFamily="OpenSansSemibold" />
+                    <Label Text="{Binding ServerAddress}" Style="{StaticResource DashboardMuted}" />
                     <Label Text="Ubuntu · SSH через Tailscale" Style="{StaticResource DashboardMuted}" />
+                    <Label Text="{Binding ServerKernel}" IsVisible="{Binding HasServerInfo}" Style="{StaticResource DashboardMuted}" />
+                    <Label Text="{Binding ServerUptime}" IsVisible="{Binding HasServerInfo}" Style="{StaticResource DashboardMuted}" />
                     <Label Text="{Binding ConnectionStatus}" TextColor="{Binding ConnectionColor}"
                            FontSize="13" FontFamily="OpenSansSemibold" />
+                    <Entry Text="{Binding Passphrase}" Placeholder="Парольная фраза ключа (если есть)"
+                           IsPassword="True" IsEnabled="{Binding CanEnterPassphrase}"
+                           IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
                     <Button Text="{Binding ConnectionAction}" Command="{Binding ToggleConnectionCommand}"
                             Margin="0,4,0,0" BackgroundColor="#6EE7D2" TextColor="#0A2524"
                             FontFamily="OpenSansSemibold" CornerRadius="12" MinimumHeightRequest="48" />
                 </VerticalStackLayout>
             </Border>
 
-            <Label Text="Ресурсы сервера" Style="{StaticResource DashboardHeading}"
+            <Label Text="Ресурсы сервера · демо" Style="{StaticResource DashboardHeading}"
                    SemanticProperties.HeadingLevel="Level2" />
             <!-- Три карточки строятся из одной коллекции модели представления. -->
             <FlexLayout AlignItems="Stretch" Margin="-4,0"
@@ -51,7 +57,7 @@
                 </BindableLayout.ItemTemplate>
             </FlexLayout>
 
-            <Label Text="Системные службы" Style="{StaticResource DashboardHeading}"
+            <Label Text="Системные службы · демо" Style="{StaticResource DashboardHeading}"
                    SemanticProperties.HeadingLevel="Level2" />
             <Border Style="{StaticResource DashboardCard}" Padding="14,6">
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding Services}">
