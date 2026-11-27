@@ -10,14 +10,34 @@ namespace PocketAdmin;
 public sealed class SftpService : ISftpService
 {
     private SftpClient? client;
+    private PrivateKeyFile? sessionKey;
+    private SshEndpoint? sessionEndpoint;
     public bool IsConnected => client?.IsConnected == true;
+    public bool HasSession => sessionKey is not null;
     public string Home => Active.WorkingDirectory;
     private SftpClient Active => IsConnected && client is { } connected ? connected : throw new SshConnectionLostException();
 
     public async Task ConnectAsync(SshEndpoint endpoint, byte[] key, string? passphrase, CancellationToken token)
     {
         await DisconnectAsync().ConfigureAwait(false);
-        using var privateKey = await Task.Run(() => SshService.ReadKey(key, passphrase), token).ConfigureAwait(false);
+        var privateKey = await Task.Run(() => SshService.ReadKey(key, passphrase), token).ConfigureAwait(false);
+        try
+        {
+            client = await OpenClientAsync(endpoint, privateKey, token).ConfigureAwait(false);
+            sessionEndpoint = endpoint;
+            // Пока пользователь не отключит SFTP, держим разобранный ключ только в памяти.
+            // Парольная фраза для восстановления соединения больше не нужна.
+            sessionKey = privateKey;
+        }
+        finally
+        {
+            if (sessionKey != privateKey)
+                privateKey.Dispose();
+        }
+    }
+
+    private static async Task<SftpClient> OpenClientAsync(SshEndpoint endpoint, PrivateKeyFile privateKey, CancellationToken token)
+    {
         var connection = new PrivateKeyConnectionInfo(endpoint.Host, endpoint.Port, endpoint.User, privateKey)
         {
             Timeout = TimeSpan.FromSeconds(15)
@@ -32,6 +52,7 @@ public sealed class SftpService : ISftpService
             KeepAliveInterval = TimeSpan.FromSeconds(30)
         };
         bool rejected = false;
+        bool opened = false;
         candidate.HostKeyReceived += (_, args) =>
         {
             // SFTP открывает самостоятельное SSH-соединение и сверяет тот же доверенный отпечаток.
@@ -44,7 +65,8 @@ public sealed class SftpService : ISftpService
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(20));
             await candidate.ConnectAsync(deadline.Token).ConfigureAwait(false);
-            client = candidate;
+            opened = true;
+            return candidate;
         }
         catch (Exception) when (rejected)
         {
@@ -56,21 +78,58 @@ public sealed class SftpService : ISftpService
         }
         finally
         {
-            if (client != candidate)
+            if (!opened)
                 await Task.Run(candidate.Dispose).ConfigureAwait(false);
         }
     }
 
-    public Task DisconnectAsync()
+    public async Task DisconnectAsync()
+    {
+        var key = Interlocked.Exchange(ref sessionKey, null);
+        sessionEndpoint = null;
+        try { await CloseClientAsync().ConfigureAwait(false); }
+        finally { key?.Dispose(); }
+    }
+
+    private Task CloseClientAsync()
     {
         var previous = Interlocked.Exchange(ref client, null);
         return previous is null ? Task.CompletedTask : Task.Run(previous.Dispose);
     }
 
+    private async Task<SftpClient> ReadyAsync(CancellationToken token)
+    {
+        if (IsConnected)
+            return Active;
+        if (sessionEndpoint is not { } endpoint || sessionKey is not { } key)
+            throw new SshConnectionLostException();
+        await CloseClientAsync().ConfigureAwait(false);
+        client = await OpenClientAsync(endpoint, key, token).ConfigureAwait(false);
+        return client;
+    }
+
+    private async Task<SftpClient> PreflightAsync(Func<SftpClient, Task> check, CancellationToken token)
+    {
+        var connection = await ReadyAsync(token).ConfigureAwait(false);
+        try
+        {
+            await check(connection).ConfigureAwait(false);
+            return connection;
+        }
+        catch (Exception error) when (!token.IsCancellationRequested &&
+            (error is SshConnectionException or SshOperationTimeoutException || !connection.IsConnected))
+        {
+            // Повторяем только чтение метаданных, до открытия потока или изменения файлов.
+            await CloseClientAsync().ConfigureAwait(false);
+            connection = await ReadyAsync(token).ConfigureAwait(false);
+            await check(connection).ConfigureAwait(false);
+            return connection;
+        }
+    }
+
     public async Task<IReadOnlyList<RemoteEntry>> ListAsync(string path, CancellationToken token)
     {
-        var connection = Active;
-        await RequireDirectoryAsync(connection, path, token).ConfigureAwait(false);
+        var connection = await PreflightAsync(current => RequireDirectoryAsync(current, path, token), token).ConfigureAwait(false);
         var entries = new List<RemoteEntry>();
         await foreach (var file in connection.ListDirectoryAsync(path, token).ConfigureAwait(false))
         {
@@ -82,7 +141,12 @@ public sealed class SftpService : ISftpService
         return entries;
     }
 
-    public Task<RemoteEntry?> FindAsync(string path, CancellationToken token) => FindAsync(Active, path, token);
+    public async Task<RemoteEntry?> FindAsync(string path, CancellationToken token)
+    {
+        RemoteEntry? entry = null;
+        await PreflightAsync(async current => entry = await FindAsync(current, path, token).ConfigureAwait(false), token).ConfigureAwait(false);
+        return entry;
+    }
 
     private static async Task<RemoteEntry?> FindAsync(SftpClient connection, string path, CancellationToken token)
     {
@@ -98,15 +162,13 @@ public sealed class SftpService : ISftpService
 
     public async Task CreateDirectoryAsync(string path, CancellationToken token)
     {
-        var connection = Active;
-        await RequireDirectoryAsync(connection, RemotePath.Parent(path), token).ConfigureAwait(false);
+        var connection = await PreflightAsync(current => RequireDirectoryAsync(current, RemotePath.Parent(path), token), token).ConfigureAwait(false);
         await connection.CreateDirectoryAsync(path, token).ConfigureAwait(false);
     }
 
     public async Task MoveAsync(RemoteEntry source, string target, CancellationToken token)
     {
-        var connection = Active;
-        await CheckSelectedAsync(connection, source, token).ConfigureAwait(false);
+        var connection = await PreflightAsync(current => CheckSelectedAsync(current, source, token), token).ConfigureAwait(false);
         await RequireDirectoryAsync(connection, RemotePath.Parent(target), token).ConfigureAwait(false);
         if (await FindAsync(connection, target, token).ConfigureAwait(false) is not null)
             throw new SshUserException("По новому пути уже есть объект. Укажите свободное имя.");
@@ -115,8 +177,7 @@ public sealed class SftpService : ISftpService
 
     public async Task DeleteAsync(RemoteEntry entry, CancellationToken token)
     {
-        var connection = Active;
-        await CheckSelectedAsync(connection, entry, token).ConfigureAwait(false);
+        var connection = await PreflightAsync(current => CheckSelectedAsync(current, entry, token), token).ConfigureAwait(false);
         // Удаление каталога выполняется только для пустого каталога.
         if (entry.Directory)
             await connection.DeleteDirectoryAsync(entry.Path, token).ConfigureAwait(false);
@@ -125,8 +186,11 @@ public sealed class SftpService : ISftpService
     }
 
     public async Task UploadAsync(string path, Stream source, long? length, RemoteEntry? overwrite,
-        IProgress<SftpTransfer> progress, CancellationToken token) =>
-        await UploadCoreAsync(Active, path, source, length, overwrite, null, progress, token).ConfigureAwait(false);
+        IProgress<SftpTransfer> progress, CancellationToken token)
+    {
+        var connection = await PreflightAsync(current => RequireDirectoryAsync(current, RemotePath.Parent(path), token), token).ConfigureAwait(false);
+        await UploadCoreAsync(connection, path, source, length, overwrite, null, progress, token).ConfigureAwait(false);
+    }
 
     private static async Task UploadCoreAsync(SftpClient connection, string path, Stream source, long? length,
         RemoteEntry? overwrite, byte[]? originalDigest, IProgress<SftpTransfer> progress, CancellationToken token)
@@ -203,15 +267,15 @@ public sealed class SftpService : ISftpService
     public async Task DownloadAsync(RemoteEntry entry, Stream destination, IProgress<SftpTransfer> progress, CancellationToken token)
     {
         RequireRegular(entry);
-        var connection = Active;
-        await CheckSelectedAsync(connection, entry, token).ConfigureAwait(false);
+        var connection = await PreflightAsync(current => CheckSelectedAsync(current, entry, token), token).ConfigureAwait(false);
         await using var remote = await connection.OpenAsync(entry.Path, FileMode.Open, FileAccess.Read, token).ConfigureAwait(false);
         await CopyAsync(remote, destination, entry.Size, progress, token).ConfigureAwait(false);
     }
 
     public async Task<RemoteText> ReadTextAsync(RemoteEntry entry, CancellationToken token)
     {
-        byte[] bytes = await ReadBytesAsync(Active, entry, token).ConfigureAwait(false);
+        var connection = await PreflightAsync(current => CheckSelectedAsync(current, entry, token), token).ConfigureAwait(false);
+        byte[] bytes = await ReadBytesAsync(connection, entry, token).ConfigureAwait(false);
         var (text, encoding) = RemoteTextFormat.Decode(bytes);
         return new RemoteText(entry, text, SHA256.HashData(bytes), encoding);
     }
@@ -220,7 +284,7 @@ public sealed class SftpService : ISftpService
     {
         byte[] bytes = RemoteTextFormat.Encode(text, original.Encoding);
         using var source = new MemoryStream(bytes, writable: false);
-        var connection = Active;
+        var connection = await PreflightAsync(current => CheckSelectedAsync(current, original.Entry, token), token).ConfigureAwait(false);
         await UploadCoreAsync(connection, original.Entry.Path, source, bytes.Length, original.Entry,
             original.Digest, progress, token).ConfigureAwait(false);
         var saved = await FindAsync(connection, original.Entry.Path, CancellationToken.None).ConfigureAwait(false);

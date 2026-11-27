@@ -32,6 +32,7 @@ public sealed record SftpTransfer(long Bytes, long? Total, double BytesPerSecond
 public interface ISftpService
 {
     bool IsConnected { get; }
+    bool HasSession { get; }
     string Home { get; }
     Task ConnectAsync(SshEndpoint endpoint, byte[] key, string? passphrase, CancellationToken token);
     Task DisconnectAsync();

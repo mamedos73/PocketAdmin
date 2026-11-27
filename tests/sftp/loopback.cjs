@@ -20,6 +20,7 @@ const sftpServer = process.env.POCKETADMIN_TEST_SFTP_SERVER ??
         '/usr/lib/openssh/sftp-server');
 const homeSuffix = path.basename(temporary) + '/files';
 const clients = new Set();
+const sftpClients = new Set();
 const children = new Set();
 let authenticated = 0;
 let opened = 0;
@@ -30,7 +31,10 @@ let activeSftp = 0;
 const server = new Server({ hostKeys: [hostKey] }, client => {
     clients.add(client);
     client.on('error', () => {});
-    client.on('close', () => clients.delete(client));
+    client.on('close', () => {
+        clients.delete(client);
+        sftpClients.delete(client);
+    });
     client.on('authentication', context => {
         if (context.username !== 'fixture' || context.method !== 'publickey' ||
             !context.key.data.equals(pub.getPublicSSH())) return context.reject(['publickey']);
@@ -58,12 +62,15 @@ const server = new Server({ hostKeys: [hostKey] }, client => {
             channel.write(bootstrap[info.command] ?? '@stat\ncpu 3 0 4 80 6 0 0 0\n');
             channel.exit(0);
             channel.end();
+            if (!(info.command in bootstrap) && opened === 1)
+                for (const connection of sftpClients) connection.end();
         });
         session.on('subsystem', (open, reject, request) => {
             if (request.name !== 'sftp') return reject();
             const process = spawn(sftpServer, ['-d', directory], { cwd: directory });
             const channel = open();
             children.add(process);
+            sftpClients.add(client);
             activeSftp++;
             opened++;
             channel.on('error', () => {});
@@ -88,7 +95,7 @@ server.listen(0, '127.0.0.1', () => {
     const timeout = setTimeout(() => child.kill(), 50000);
     child.on('close', code => {
         clearTimeout(timeout);
-        for (const client of clients) client.destroy();
+        for (const client of clients) client.end();
         for (const serverProcess of children) serverProcess.kill();
         server.close(() => {
             // Remove only a directory this process created under the system temporary directory.
@@ -98,8 +105,8 @@ server.listen(0, '127.0.0.1', () => {
             assert.ok(path.basename(resolved).startsWith('pocketadmin-sftp-'));
             fs.rmSync(resolved, { recursive: true, force: true, maxRetries: 3 });
             assert.equal(code, 0);
-            assert.equal(authenticated, 2);
-            assert.equal(opened, 1);
+            assert.equal(authenticated, 3);
+            assert.equal(opened, 2);
             assert.equal(concurrent, true);
         });
     });

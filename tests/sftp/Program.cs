@@ -67,6 +67,11 @@ try
     Check(entry.Name == "проверка.txt" && entry.Regular && entry.Size == original.Length &&
         entry.ModifiedUtc.Year >= 2020 && entry.Details.Contains("UID") && entry.Details.Contains("GID"),
         "metadata and Cyrillic name");
+    var firstSample = await ssh.ReadTelemetryAsync(token);
+    Check(firstSample.Cpu is not null, "telemetry during initial SFTP session");
+    for (int i = 0; i < 40 && sftp.IsConnected; i++)
+        await Task.Delay(50, token);
+    Check(!sftp.IsConnected && sftp.HasSession && ssh.IsConnected, "in-memory session survives only the SFTP disconnect");
     var link = entry with { Kind = SftpEntryKind.Link };
     foreach (Func<Task> unsafeLinkOperation in new Func<Task>[]
     {
@@ -133,6 +138,7 @@ try
     byte[] echo = new byte[marker.Length];
     await Task.Run(() => pty.ReadExactly(echo), token);
     Check(echo.SequenceEqual(marker), "PTY remained responsive");
+    Check(sftp.HasSession, "SFTP reconnected using the in-memory key");
 
     await sftp.DeleteAsync(moved!, token);
     await sftp.DeleteAsync((await sftp.FindAsync(folder, token))!, token);

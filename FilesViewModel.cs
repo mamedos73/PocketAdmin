@@ -21,7 +21,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
     private bool stopping;
 
     public event PropertyChangedEventHandler? PropertyChanged;
-    public bool Connected => service.IsConnected;
+    public bool Connected => service.HasSession;
     public bool Disconnected => !Connected;
     public bool Busy => cancellation is not null;
     public bool CanBrowse => Connected && !Busy;
@@ -202,7 +202,10 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
                 _ => "Операция SFTP не выполнена. Проверьте доступ и свойства объекта."
             });
             if (!service.IsConnected)
+            {
+                await service.DisconnectAsync();
                 Reset();
+            }
         }
         finally
         {
