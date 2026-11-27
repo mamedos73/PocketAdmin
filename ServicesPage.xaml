@@ -2,38 +2,38 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:PocketAdmin" x:Class="PocketAdmin.ServicesPage"
-             x:DataType="local:ServicesViewModel" SafeAreaEdges="All" BackgroundColor="#0C121C">
+             x:DataType="local:ServicesViewModel" SafeAreaEdges="All" BackgroundColor="#0B1220">
     <Grid Padding="14,8" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <Label Text="{Binding ProfileName}" Style="{StaticResource DashboardHeading}" VerticalTextAlignment="Center" LineBreakMode="TailTruncation"/>
-            <Button Grid.Column="1" Text="Обновить" IsEnabled="{Binding Idle}" Clicked="RefreshClicked"/>
+            <Button Grid.Column="1" Text="{local:Ui Key='Обновить'}" IsEnabled="{Binding Idle}" Clicked="RefreshClicked"/>
         </Grid>
-        <SearchBar Grid.Row="1" Placeholder="Имя или описание службы" Text="{Binding Search}"/>
+        <SearchBar Grid.Row="1" Placeholder="{local:Ui Key='Имя или описание службы'}" Text="{Binding Search}"/>
         <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="8">
-            <Picker Title="Фильтр" SelectedIndex="{Binding Filter}">
+            <Picker Title="{local:Ui Key='Фильтр'}" SelectedIndex="{Binding Filter}">
                 <Picker.Items>
-                    <x:String>Все службы</x:String><x:String>Активные</x:String><x:String>Неактивные</x:String>
-                    <x:String>С ошибкой</x:String><x:String>В автозапуске</x:String>
+                    <local:Ui Key="Все службы" /><local:Ui Key="Активные" /><local:Ui Key="Неактивные" />
+                    <local:Ui Key="С ошибкой" /><local:Ui Key="В автозапуске" />
                 </Picker.Items>
             </Picker>
-            <Picker Grid.Column="1" Title="Сортировка" SelectedIndex="{Binding Sort}">
+            <Picker Grid.Column="1" Title="{local:Ui Key='Сортировка'}" SelectedIndex="{Binding Sort}">
                 <Picker.Items>
-                    <x:String>По имени</x:String><x:String>По состоянию</x:String><x:String>По описанию</x:String>
+                    <local:Ui Key="По имени" /><local:Ui Key="По состоянию" /><local:Ui Key="По описанию" />
                 </Picker.Items>
             </Picker>
         </Grid>
         <CollectionView Grid.Row="3" ItemsSource="{Binding Units}" SelectionMode="Single"
                         SelectionChanged="UnitSelected" IsEnabled="{Binding Idle}">
             <CollectionView.EmptyView>
-                <Label Text="Нет служб для отображения" Margin="4,10" Style="{StaticResource DashboardMuted}"/>
+                <Label Text="{local:Ui Key='Нет служб для отображения'}" Margin="4,10" Style="{StaticResource DashboardMuted}"/>
             </CollectionView.EmptyView>
             <CollectionView.ItemTemplate>
                 <DataTemplate x:DataType="local:SystemdUnit">
-                    <VerticalStackLayout BackgroundColor="#141D2B" Padding="8,6" Spacing="2">
-                        <Label Text="{Binding Name}" FontFamily="monospace" TextColor="#6EE7D2" LineBreakMode="MiddleTruncation"/>
-                        <Label Text="{Binding Description}" TextColor="#E5EEF9" FontSize="13" LineBreakMode="TailTruncation"/>
-                        <Label Text="{Binding StateLine}" TextColor="#B1BDD0" FontSize="11"/>
-                        <Label Text="{Binding PolicyLine}" TextColor="#B1BDD0" FontSize="11"/>
+                    <VerticalStackLayout BackgroundColor="#172638" Padding="8,6" Spacing="2">
+                        <Label Text="{Binding Name}" FontFamily="monospace" TextColor="#5EEAD4" LineBreakMode="MiddleTruncation"/>
+                        <Label Text="{Binding Description}" TextColor="#F1F5F9" FontSize="13" LineBreakMode="TailTruncation"/>
+                        <Label Text="{Binding StateLine}" TextColor="#B8C7D9" FontSize="11"/>
+                        <Label Text="{Binding PolicyLine}" TextColor="#B8C7D9" FontSize="11"/>
                     </VerticalStackLayout>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
@@ -41,7 +41,7 @@
         <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <Label Text="{Binding Status}" Style="{StaticResource DashboardMuted}" VerticalTextAlignment="Center"/>
             <HorizontalStackLayout Grid.Column="1" Spacing="3">
-                <Label Text="Авто" VerticalTextAlignment="Center" Style="{StaticResource DashboardMuted}"/>
+                <Label Text="{local:Ui Key='Авто'}" VerticalTextAlignment="Center" Style="{StaticResource DashboardMuted}"/>
                 <Switch IsToggled="{Binding AutoRefresh}" SemanticProperties.Description="Автообновление каждые 15 секунд"/>
             </HorizontalStackLayout>
         </Grid>

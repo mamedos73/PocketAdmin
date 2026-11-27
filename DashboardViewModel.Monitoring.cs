@@ -8,7 +8,7 @@ public sealed partial class DashboardViewModel
     private bool tracking;
     private ServerTelemetry? lastExtended;
     private long lastExtendedTime;
-    private string extendedSummary = "Данные недоступны";
+    private string extendedSummary = UiText.Get("Данные недоступны");
     private bool historyUnavailable;
 
     public string ExtendedSummary => extendedSummary;
@@ -116,7 +116,7 @@ public sealed partial class DashboardViewModel
     private static double? Percent(MemoryUsage? memory) => memory is { TotalKiB: > 0 }
         ? 100d * (memory.TotalKiB - memory.AvailableKiB) / memory.TotalKiB : null;
     private static string Format(double? value, string unit) => value is double number ? $"{number:0.##} {unit}".TrimEnd() : "—";
-    private static string Rows(IEnumerable<string> rows) => string.Join("\n", rows.DefaultIfEmpty("Нет данных"));
+    private static string Rows(IEnumerable<string> rows) => string.Join("\n", rows.DefaultIfEmpty(UiText.Get("Нет данных")));
     private static string RateRows(IReadOnlyDictionary<string, TransferRate> rates) =>
         Rows(rates.Select(pair => $"{pair.Key}: {Format(pair.Value.Read, "Б/с")} / {Format(pair.Value.Written, "Б/с")}"));
     private static string ProcessRow(ProcessReading process) =>

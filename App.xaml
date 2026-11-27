@@ -7,9 +7,9 @@
                 <ResourceDictionary Source="Resources/Styles/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <!-- Общая палитра страниц PocketAdmin. -->
-            <Color x:Key="DashboardText">#F2F5FC</Color>
+            <Color x:Key="DashboardText">#F1F5F9</Color>
             <Style TargetType="ContentPage" ApplyToDerivedTypes="True">
-                <Setter Property="BackgroundColor" Value="#0D1420" />
+                <Setter Property="BackgroundColor" Value="#0B1220" />
             </Style>
             <Style x:Key="DashboardTitle" TargetType="Label">
                 <Setter Property="TextColor" Value="{StaticResource DashboardText}" />
@@ -20,11 +20,11 @@
                 <Setter Property="FontSize" Value="18" />
             </Style>
             <Style x:Key="DashboardMuted" TargetType="Label">
-                <Setter Property="TextColor" Value="#B1BDD0" />
+                <Setter Property="TextColor" Value="#B8C7D9" />
                 <Setter Property="FontSize" Value="14" />
             </Style>
             <Style x:Key="DashboardCard" TargetType="Border">
-                <Setter Property="BackgroundColor" Value="#161F2F" />
+                <Setter Property="BackgroundColor" Value="#172638" />
                 <Setter Property="Stroke" Value="#29374B" />
                 <Setter Property="StrokeShape" Value="RoundRectangle 16" />
             </Style>

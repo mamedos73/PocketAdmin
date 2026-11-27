@@ -14,7 +14,7 @@ internal sealed record ServerCard(ServerProfile Profile, string State, bool Acti
 internal sealed class ServersViewModel(ServerProfileService storage, ConnectionManager<ServerWorkspace> connections,
     Action<ServerWorkspace?> bindWorkspace, Func<bool> foreground) : INotifyPropertyChanged
 {
-    private string status = "Выберите сервер.";
+    private string status = UiText.Get("Выберите сервер.");
     private bool busy;
     private IReadOnlyList<ServerCard> cards = [];
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -38,7 +38,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
         cards = storage.Profiles.Select(profile =>
         {
             var workspace = connections.Find(profile.Id);
-            string connection = workspace is null ? "Сеанс закрыт." : $"{workspace.Dashboard.ConnectionStatus} · " +
+            string connection = workspace is null ? UiText.Get("Сеанс закрыт.") : $"{workspace.Dashboard.ConnectionStatus} · " +
                 (workspace.Files.Connected ? "SFTP подключён" : "SFTP отключён");
             return new ServerCard(profile, connection, connections.ActiveId == profile.Id);
         }).ToArray();
@@ -92,7 +92,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
     internal Task CloseAsync(Guid id) => RunAsync(async () =>
     {
         await CloseCoreAsync(id);
-        Report("Сеанс закрыт.");
+        Report(UiText.Get("Сеанс закрыт."));
     });
 
     internal Task ProbeAsync(ServerProfile profile) => RunAsync(async () =>

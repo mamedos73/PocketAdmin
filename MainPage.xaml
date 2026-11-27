@@ -14,27 +14,27 @@
                 </Border>
             </Grid>
 
-            <Button Text="История и уведомления" Clicked="OpenMonitoring" />
+            <Button Text="{local:Ui Key='История и уведомления'}" Clicked="OpenMonitoring" />
 
             <Border Style="{StaticResource DashboardCard}" Padding="16">
                 <VerticalStackLayout Spacing="9">
-                    <Label Text="СЕРВЕР" Style="{StaticResource DashboardMuted}"
+                    <Label Text="{local:Ui Key='СЕРВЕР'}" Style="{StaticResource DashboardMuted}"
                            FontSize="11" CharacterSpacing="1.6" />
                     <Label Text="{Binding ServerName}" IsVisible="{Binding HasServerInfo}" TextColor="{StaticResource DashboardText}"
                            FontSize="24" FontFamily="OpenSansSemibold" />
                     <Label Text="{Binding ServerAddress}" Style="{StaticResource DashboardMuted}" />
-                    <Label Text="Ubuntu · SSH через Tailscale" Style="{StaticResource DashboardMuted}" />
+                    <Label Text="{local:Ui Key='Ubuntu · SSH через Tailscale'}" Style="{StaticResource DashboardMuted}" />
                     <Label Text="{Binding ServerKernel}" IsVisible="{Binding HasServerInfo}" Style="{StaticResource DashboardMuted}" />
                     <Label Text="{Binding ServerUptime}" IsVisible="{Binding HasServerInfo}" Style="{StaticResource DashboardMuted}" />
-                    <Entry x:Name="Secret" Text="{Binding Passphrase}" Placeholder="Парольная фраза ключа (если есть)"
+                    <Entry x:Name="Secret" Text="{Binding Passphrase}" Placeholder="{local:Ui Key='Парольная фраза ключа (если есть)'}"
                            IsPassword="True" IsEnabled="{Binding CanEnterPassphrase}"
                            IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
                     <Button Text="{Binding ConnectionAction}" Command="{Binding ToggleConnectionCommand}"
-                            Margin="0,4,0,0" BackgroundColor="#6EE7D2" TextColor="#0A2524"
+                            Margin="0,4,0,0" BackgroundColor="#5EEAD4" TextColor="#0A2524"
                             FontFamily="OpenSansSemibold" CornerRadius="12" MinimumHeightRequest="48" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <ActivityIndicator IsRunning="{Binding IsConnecting}" IsVisible="{Binding IsConnecting}"
-                                           Color="#6EE7D2" WidthRequest="20" HeightRequest="20" />
+                                           Color="#5EEAD4" WidthRequest="20" HeightRequest="20" />
                         <Label Grid.Column="1" Text="{Binding ConnectionStatus}" TextColor="{Binding ConnectionColor}"
                                FontSize="13" FontFamily="OpenSansSemibold" />
                     </Grid>
@@ -52,22 +52,22 @@
             </Border>
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <Label Text="Ресурсы сервера" Style="{StaticResource DashboardHeading}"
+                <Label Text="{local:Ui Key='Ресурсы сервера'}" Style="{StaticResource DashboardHeading}"
                        VerticalOptions="Center" SemanticProperties.HeadingLevel="Level2" />
-                <Button Grid.Column="1" Text="Обновить" Command="{Binding RefreshMetricsCommand}"
+                <Button Grid.Column="1" Text="{local:Ui Key='Обновить'}" Command="{Binding RefreshMetricsCommand}"
                         BackgroundColor="#29374B" TextColor="{StaticResource DashboardText}"
                         CornerRadius="12" MinimumHeightRequest="48" />
             </Grid>
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                 <ActivityIndicator IsRunning="{Binding IsRefreshing}" IsVisible="{Binding IsRefreshing}"
-                                   Color="#6EE7D2" WidthRequest="18" HeightRequest="18" />
+                                   Color="#5EEAD4" WidthRequest="18" HeightRequest="18" />
                 <Label Grid.Column="1" Text="{Binding MonitoringStatus}" Style="{StaticResource DashboardMuted}" />
             </Grid>
 
             <Border Style="{StaticResource DashboardCard}" Padding="14">
                 <VerticalStackLayout Spacing="7">
-                    <Label Text="Процессор" Style="{StaticResource DashboardHeading}" />
-                    <Label Text="{Binding CpuUsage}" TextColor="#6EE7D2" FontFamily="OpenSansSemibold" FontSize="21" />
+                    <Label Text="{local:Ui Key='Процессор'}" Style="{StaticResource DashboardHeading}" />
+                    <Label Text="{Binding CpuUsage}" TextColor="#5EEAD4" FontFamily="OpenSansSemibold" FontSize="21" />
                     <Label Text="{Binding Processor}" Style="{StaticResource DashboardMuted}" />
                     <Label Text="{Binding CpuCores}" Style="{StaticResource DashboardMuted}" />
                     <Label Text="{Binding CpuTemperature}" Style="{StaticResource DashboardMuted}" />
@@ -80,15 +80,15 @@
                                             SemanticProperties.Description="График загрузки CPU за последние 60 секунд" />
                     </Grid>
                     <Grid ColumnDefinitions="*,Auto">
-                        <Label Text="60 с назад" Style="{StaticResource DashboardMuted}" FontSize="11" />
-                        <Label Grid.Column="1" Text="Сейчас" Style="{StaticResource DashboardMuted}" FontSize="11" />
+                        <Label Text="{local:Ui Key='60 с назад'}" Style="{StaticResource DashboardMuted}" FontSize="11" />
+                        <Label Grid.Column="1" Text="{local:Ui Key='Сейчас'}" Style="{StaticResource DashboardMuted}" FontSize="11" />
                     </Grid>
                 </VerticalStackLayout>
             </Border>
 
             <Border Style="{StaticResource DashboardCard}" Padding="14">
                 <VerticalStackLayout Spacing="6">
-                    <Label Text="Оперативная память" Style="{StaticResource DashboardHeading}" />
+                    <Label Text="{local:Ui Key='Оперативная память'}" Style="{StaticResource DashboardHeading}" />
                     <Label Text="{Binding MemoryUsage}" TextColor="#91ADFF" FontFamily="OpenSansSemibold" FontSize="19" />
                     <Label Text="{Binding MemoryAvailable}" Style="{StaticResource DashboardMuted}" />
                 </VerticalStackLayout>
@@ -96,14 +96,14 @@
 
             <Border Style="{StaticResource DashboardCard}" Padding="14">
                 <VerticalStackLayout Spacing="10">
-                    <Label Text="Диски" Style="{StaticResource DashboardHeading}" />
+                    <Label Text="{local:Ui Key='Диски'}" Style="{StaticResource DashboardHeading}" />
                     <Grid ColumnDefinitions="*,Auto">
-                        <Label Text="Технические файловые системы" VerticalTextAlignment="Center"
+                        <Label Text="{local:Ui Key='Технические файловые системы'}" VerticalTextAlignment="Center"
                                Style="{StaticResource DashboardMuted}" />
                         <Switch Grid.Column="1" IsToggled="{Binding ShowTechnicalFileSystems}"
                                 SemanticProperties.Description="Показать технические файловые системы" />
                     </Grid>
-                    <Label Text="Данные о дисках недоступны" IsVisible="{Binding HasNoDisks}"
+                    <Label Text="{local:Ui Key='Данные о дисках недоступны'}" IsVisible="{Binding HasNoDisks}"
                            Style="{StaticResource DashboardMuted}" />
                     <VerticalStackLayout Spacing="12" BindableLayout.ItemsSource="{Binding Disks}">
                         <BindableLayout.ItemTemplate>
@@ -121,9 +121,9 @@
 
             <Border Style="{StaticResource DashboardCard}" Padding="14">
                 <VerticalStackLayout Spacing="8">
-                    <Label Text="Системные службы" Style="{StaticResource DashboardHeading}"
+                    <Label Text="{local:Ui Key='Системные службы'}" Style="{StaticResource DashboardHeading}"
                            SemanticProperties.HeadingLevel="Level2" />
-                    <Label Text="Данные о службах недоступны" IsVisible="{Binding HasNoServices}"
+                    <Label Text="{local:Ui Key='Данные о службах недоступны'}" IsVisible="{Binding HasNoServices}"
                            Style="{StaticResource DashboardMuted}" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Services}">
                         <BindableLayout.ItemTemplate>
@@ -137,7 +137,7 @@
                                            VerticalOptions="Center" FontSize="12">
                                         <Label.Triggers>
                                             <DataTrigger TargetType="Label" Binding="{Binding IsActive}" Value="True">
-                                                <Setter Property="TextColor" Value="#6EE7D2" />
+                                                <Setter Property="TextColor" Value="#5EEAD4" />
                                             </DataTrigger>
                                         </Label.Triggers>
                                     </Label>
@@ -147,7 +147,7 @@
                     </VerticalStackLayout>
                 </VerticalStackLayout>
             </Border>
-           <Label Text="Расширенная телеметрия" FontSize="20" FontAttributes="Bold" />
+           <Label Text="{local:Ui Key='Расширенная телеметрия'}" FontSize="20" FontAttributes="Bold" />
             <Label Text="{Binding ExtendedSummary}" />
         </VerticalStackLayout>
     </ScrollView>

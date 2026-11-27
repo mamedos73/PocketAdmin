@@ -16,7 +16,7 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
     private ServerTelemetry? telemetry;
     private CpuCounters? previousCpu;
     private double? cpuPercent;
-    private string monitoringStatus = "Подключитесь к серверу, чтобы получить показатели.";
+    private string monitoringStatus = UiText.Get("Подключитесь к серверу, чтобы получить показатели.");
     private CpuChartFrame? cpuChart;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -25,14 +25,14 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
     public bool IsRefreshing => isRefreshing;
     public string CpuUsage => cpuPercent is double percent
         ? $"{percent:0.#}%"
-        : telemetry?.Cpu is null ? "Загрузка недоступна" : "Ожидается следующее измерение";
-    public string Processor => telemetry?.Processor ?? "Модель процессора недоступна";
+        : telemetry?.Cpu is null ? UiText.Get("Загрузка недоступна") : UiText.Get("Ожидается следующее измерение");
+    public string Processor => telemetry?.Processor ?? UiText.Get("Модель процессора недоступна");
     public string CpuCores => telemetry?.LogicalCores is int cores ? $"Логических CPU: {cores}" : "Число логических CPU недоступно";
     public string CpuTemperature => telemetry?.Temperature is double degrees
         ? $"Температура CPU: {degrees:0.#} °C" : "Температура CPU недоступна";
     public string MemoryUsage => telemetry?.Memory is { } memory
         ? $"{UbuntuTelemetry.FormatSize(memory.TotalKiB - memory.AvailableKiB)} из {UbuntuTelemetry.FormatSize(memory.TotalKiB)}"
-        : "Данные о памяти недоступны";
+        : UiText.Get("Данные о памяти недоступны");
     public string MemoryAvailable => telemetry?.Memory is { } memory
         ? $"Доступно: {UbuntuTelemetry.FormatSize(memory.AvailableKiB)}" : "";
     private bool showTechnicalFileSystems;
@@ -57,7 +57,7 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
     public bool HasNoServices => Services.Count == 0;
     public CpuChartFrame? CpuChart => cpuChart;
     public bool IsConnectionLogExpanded => isConnectionLogExpanded;
-    public string ConnectionLogAction => isConnectionLogExpanded ? "Свернуть журнал" : "Показать журнал подключения";
+    public string ConnectionLogAction => isConnectionLogExpanded ? UiText.Get("Свернуть журнал") : UiText.Get("Показать журнал подключения");
     public Command RefreshMetricsCommand { get; }
     public Command ToggleConnectionLogCommand { get; }
 
@@ -120,7 +120,7 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                 }
 
                 SetRefreshing(true);
-                SetMonitoringStatus("Обновляем показатели…");
+                SetMonitoringStatus(UiText.Get("Обновляем показатели…"));
                 try
                 {
                     var sample = await ssh.ReadTelemetryAsync(token);
@@ -135,7 +135,7 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                 {
                     serverInfo = null;
                     ResetTelemetry("Показатели недоступны. Подключитесь к серверу снова.");
-                    ShowConnectionError("SSH-соединение потеряно.");
+                    ShowConnectionError(UiText.Get("SSH-соединение потеряно."));
                     RefreshSession();
                     await ssh.DisconnectAsync();
                     await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshDisconnect, AuditOutcome.Failed);
@@ -201,7 +201,7 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
     {
         lastExtended = null;
         lastExtendedTime = 0;
-        extendedSummary = "Данные недоступны";
+        extendedSummary = UiText.Get("Данные недоступны");
         Notify(nameof(ExtendedSummary));
         telemetry = null;
         previousCpu = null;

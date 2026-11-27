@@ -5,10 +5,10 @@ namespace PocketAdmin;
 internal sealed class SecurityPage : ContentPage
 {
     private readonly SecurityViewModel model;
-    private readonly Picker server = new() { Title = "Сервер" };
-    private readonly Picker period = new() { Title = "Период" };
-    private readonly Picker action = new() { Title = "Событие" };
-    private readonly Picker delay = new() { Title = "Блокировать после сворачивания" };
+    private readonly Picker server = new() { Title = UiText.Get("Сервер") };
+    private readonly Picker period = new() { Title = UiText.Get("Период") };
+    private readonly Picker action = new() { Title = UiText.Get("Событие") };
+    private readonly Picker delay = new() { Title = UiText.Get("Блокировать после сворачивания") };
     private readonly Switch enabled = new();
     private readonly Switch screenOff = new();
     private readonly Switch secureScreens = new();
@@ -22,38 +22,38 @@ internal sealed class SecurityPage : ContentPage
     internal SecurityPage(SecurityViewModel model)
     {
         this.model = model;
-        Title = "Безопасность";
+        Title = UiText.Get("Безопасность");
         SafeAreaEdges = SafeAreaEdges.Container;
-        BackgroundColor = Color.FromArgb("#0C121C");
+        BackgroundColor = Color.FromArgb("#0B1220");
         var content = new VerticalStackLayout { Padding = 20, Spacing = 12 };
-        content.Children.Add(ButtonFor("Назад", () => Navigation.PopModalAsync()));
-        content.Children.Add(Header("Безопасность"));
+        content.Children.Add(ButtonFor(UiText.Get("Назад"), () => Navigation.PopModalAsync()));
+        content.Children.Add(Header(UiText.Get("Безопасность")));
         var defaults = AppSecurity.ReadOptions(false);
 #if ANDROID
         if (Platform.CurrentActivity is MainActivity activity)
             defaults = activity.Security.Options;
 #endif
         enabled.IsToggled = defaults.Enabled;
-        delay.ItemsSource = new[] { "Сразу", "30 секунд", "1 минута", "5 минут", "15 минут" };
+        delay.ItemsSource = new[] { UiText.Get("Сразу"), UiText.Get("30 секунд"), UiText.Get("1 минута"), UiText.Get("5 минут"), UiText.Get("15 минут") };
         delay.SelectedIndex = Math.Max(0, SecurityOptions.Delays.ToList().IndexOf(defaults.DelaySeconds));
         screenOff.IsToggled = defaults.LockOnScreenOff;
         secureScreens.IsToggled = defaults.SecureScreens;
         disconnect.IsToggled = defaults.Disconnect;
 
-        foreach (var view in new View[] { Toggle("Блокировка приложения", enabled), delay,
-            Toggle("Блокировать при выключении экрана", screenOff),
-            Toggle("Запретить снимки экрана", secureScreens), Toggle("Отключать соединения при блокировке", disconnect),
+        foreach (var view in new View[] { Toggle(UiText.Get("Блокировка приложения"), enabled), delay,
+            Toggle(UiText.Get("Блокировать при выключении экрана"), screenOff),
+            Toggle(UiText.Get("Запретить снимки экрана"), secureScreens), Toggle(UiText.Get("Отключать соединения при блокировке"), disconnect),
             LabelFor("При сохранённых соединениях фоновый опрос доступен только по ранее включённой политике мониторинга."),
-            ButtonFor("Сохранить настройки защиты", SaveAsync), ButtonFor("Заблокировать приложение", LockAsync),
-            ButtonFor("Экстренно отключить все соединения", DisconnectAsync), status, Header("Журнал действий"),
+            ButtonFor(UiText.Get("Сохранить настройки защиты"), SaveAsync), ButtonFor(UiText.Get("Заблокировать приложение"), LockAsync),
+            ButtonFor(UiText.Get("Экстренно отключить все соединения"), DisconnectAsync), status, Header(UiText.Get("Журнал действий")),
             LabelFor("Локальный журнал хранится 30 дней, до 10 000 записей. Он может быть изменён при доступе к данным приложения."),
             server, period, action,
-            ButtonFor("Обновить журнал", ReloadAsync), ButtonFor("Экспорт обезличенного журнала", ExportAsync), records })
+            ButtonFor(UiText.Get("Обновить журнал"), ReloadAsync), ButtonFor(UiText.Get("Экспорт обезличенного журнала"), ExportAsync), records })
             content.Children.Add(view);
 
         period.ItemsSource = SecurityViewModel.Periods.ToArray();
         period.SelectedIndex = model.Period;
-        action.ItemsSource = new[] { "Все события" }.Concat(SecurityViewModel.Actions.Select(SecurityViewModel.Caption)).ToArray();
+        action.ItemsSource = new[] { UiText.Get("Все события") }.Concat(SecurityViewModel.Actions.Select(SecurityViewModel.Caption)).ToArray();
         action.SelectedIndex = 0;
         foreach (var picker in new[] { server, period, action })
             picker.SelectedIndexChanged += async (_, _) => { if (ready) await ReloadAsync(); };
@@ -67,12 +67,12 @@ internal sealed class SecurityPage : ContentPage
         {
             servers = await model.ServersAsync();
             ready = false;
-            server.ItemsSource = new[] { "Все серверы и устройство", "Только устройство" }.Concat(servers.Select(item => item.Name)).ToArray();
+            server.ItemsSource = new[] { UiText.Get("Все серверы и устройство"), UiText.Get("Только устройство") }.Concat(servers.Select(item => item.Name)).ToArray();
             server.SelectedIndex = 0;
             ready = true;
             await ReloadAsync();
         }
-        catch (Exception) { records.Text = "Не удалось открыть журнал."; }
+        catch (Exception) { records.Text = UiText.Get("Не удалось открыть журнал."); }
     }
 
     private async Task ReloadAsync()
@@ -88,13 +88,13 @@ internal sealed class SecurityPage : ContentPage
             if (version != generation) return;
             records.Text = string.Join("\n", entries.Select(entry =>
                 $"{entry.Time.ToLocalTime():dd.MM HH:mm:ss} · {ServerName(entry.Server)} · {SecurityViewModel.Caption(entry.Action)} · {SecurityViewModel.Status(entry.Outcome)}")
-                .DefaultIfEmpty("За выбранный период записей нет."));
+                .DefaultIfEmpty(UiText.Get("За выбранный период записей нет.")));
             if (AuditRuntime.Unavailable) status.Text = "Недавняя запись журнала не была сохранена.";
         }
-        catch (Exception) { if (version == generation) records.Text = "Не удалось прочитать журнал."; }
+        catch (Exception) { if (version == generation) records.Text = UiText.Get("Не удалось прочитать журнал."); }
     }
 
-    private string ServerName(Guid? id) => id is null ? "Устройство" :
+    private string ServerName(Guid? id) => id is null ? UiText.Get("Устройство") :
         servers.FirstOrDefault(item => item.Id == id).Name ?? id.Value.ToString("N")[..8];
 
     private async Task SaveAsync()
@@ -111,7 +111,7 @@ internal sealed class SecurityPage : ContentPage
         if (Platform.CurrentActivity is MainActivity activity) activity.Security.SettingsChanged();
 #endif
         await AuditRuntime.RecordAsync(null, AuditAction.PolicyChange, AuditOutcome.Success);
-        status.Text = "Настройки сохранены.";
+        status.Text = UiText.Get("Настройки сохранены.");
     }
 
     private Task LockAsync()
@@ -127,12 +127,12 @@ internal sealed class SecurityPage : ContentPage
 
     private async Task DisconnectAsync()
     {
-        if (!await DisplayAlertAsync("Закрыть все соединения?", "Передачи и терминалы будут остановлены.", "Отключить", "Отмена"))
+        if (!await DisplayAlertAsync("Закрыть все соединения?", "Передачи и терминалы будут остановлены.", UiText.Get("Отключить"), UiText.Get("Отмена")))
             return;
         try
         {
             await AuditRuntime.TrackAsync(null, AuditAction.EmergencyDisconnect, AppSecurity.DisconnectAllAsync);
-            status.Text = "Соединения закрыты.";
+            status.Text = UiText.Get("Соединения закрыты.");
         }
         catch (Exception) { status.Text = "Закрытие всех соединений не подтверждено."; }
     }
@@ -151,9 +151,9 @@ internal sealed class SecurityPage : ContentPage
             await using var target = activity.ContentResolver?.OpenOutputStream(document, "w") ?? throw new IOException();
             await using var writer = new StreamWriter(target, new UTF8Encoding(false));
             await writer.WriteAsync(json);
-            status.Text = "Журнал экспортирован.";
+            status.Text = UiText.Get("Журнал экспортирован.");
         }
-        catch (Exception) { status.Text = "Экспорт не завершён."; }
+        catch (Exception) { status.Text = UiText.Get("Экспорт не завершён."); }
 #else
         await Task.CompletedTask;
 #endif

@@ -1,17 +1,17 @@
 <ContentPage x:Class="PocketAdmin.SettingsPage"
              xmlns:local="clr-namespace:PocketAdmin" x:DataType="local:DashboardViewModel"
-             SafeAreaEdges="All" BackgroundColor="#0C121C">
+             SafeAreaEdges="All" BackgroundColor="#0B1220">
     <ScrollView>
         <VerticalStackLayout Padding="20,24" Spacing="12">
             <Label Text="{Binding ProfileName}" Style="{StaticResource DashboardTitle}"/>
-            <Label Text="Приватный ключ Ed25519" Style="{StaticResource DashboardHeading}"/>
-            <Entry x:Name="Secret" Text="{Binding ImportPassphrase}" Placeholder="Парольная фраза, если есть"
+            <Label Text="{local:Ui Key='Приватный ключ Ed25519'}" Style="{StaticResource DashboardHeading}"/>
+            <Entry x:Name="Secret" Text="{Binding ImportPassphrase}" Placeholder="{local:Ui Key='Парольная фраза, если есть'}"
                    IsPassword="True" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
             <Label Text="{Binding KeyDetails}" Style="{StaticResource DashboardMuted}"/>
-            <Button Text="Импортировать или заменить ключ" Clicked="ImportClicked"/>
-            <Button Text="Удалить ключ" Clicked="RemoveClicked"/>
+            <Button Text="{local:Ui Key='Импортировать или заменить ключ'}" Clicked="ImportClicked"/>
+            <Button Text="{local:Ui Key='Удалить ключ'}" Clicked="RemoveClicked"/>
             <Label Text="{Binding SettingsStatus}" Style="{StaticResource DashboardMuted}"/>
-            <Button Text="Закрыть" Clicked="CloseClicked"/>
+            <Button Text="{local:Ui Key='Закрыть'}" Clicked="CloseClicked"/>
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

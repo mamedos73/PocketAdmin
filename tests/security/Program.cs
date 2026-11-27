@@ -1,4 +1,4 @@
-﻿using Microsoft.Data.Sqlite;
+using Microsoft.Data.Sqlite;
 using PocketAdmin;
 
 static void Check(bool value, string label)
@@ -6,6 +6,17 @@ static void Check(bool value, string label)
     if (!value) throw new Exception(label);
     Console.WriteLine("PASS " + label);
 }
+
+var originalCulture = System.Globalization.CultureInfo.CurrentUICulture;
+try
+{
+    System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+    Check(UiText.Get("Серверы") == "Серверы", "Russian interface label");
+    System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+    Check(UiText.Get("Серверы") == "Servers" && UiText.Get("Парольная фраза, если есть") == "Passphrase, if set",
+        "English interface and punctuation");
+}
+finally { System.Globalization.CultureInfo.CurrentUICulture = originalCulture; }
 
 var options = new SecurityOptions(true, 30, true, false, true);
 var state = new SecurityPolicy(true);

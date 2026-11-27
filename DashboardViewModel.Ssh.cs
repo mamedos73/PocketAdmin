@@ -17,7 +17,7 @@ public sealed partial class DashboardViewModel
     private Task? pending;
     public string ProfileName => profile.Name;
     internal bool Connected => ssh.IsConnected;
-    private string connectionStatus = "Отключено";
+    private string connectionStatus = UiText.Get("Отключено");
     private string settingsStatus = "";
     private string connectionLog = "";
     private string passphrase = "";
@@ -28,9 +28,9 @@ public sealed partial class DashboardViewModel
 
     public string ServerAddress => $"{endpoint.User}@{endpoint.Host}:{endpoint.Port}";
     public string ConnectionStatus => connectionStatus;
-    public string ConnectionAction => IsConnecting ? "Подключение…" :
-        serverInfo is null ? "Подключиться к серверу" : "Отключиться";
-    public Color ConnectionColor => Color.FromArgb(ssh.IsConnected ? "#6EE7D2" : "#B1BDD0");
+    public string ConnectionAction => IsConnecting ? UiText.Get("Подключение…") :
+        serverInfo is null ? UiText.Get("Подключиться к серверу") : UiText.Get("Отключиться");
+    public Color ConnectionColor => Color.FromArgb(ssh.IsConnected ? "#5EEAD4" : "#B8C7D9");
     public bool HasServerInfo => serverInfo is not null;
     public string ServerName => serverInfo?.HostName ?? "";
     public string ServerKernel => serverInfo is null ? "" : $"Ядро Linux · {serverInfo.Kernel}";
@@ -100,7 +100,7 @@ public sealed partial class DashboardViewModel
         }
 
         connectionLog = "";
-        SetConnectionStatus("Подключение…");
+        SetConnectionStatus(UiText.Get("Подключение…"));
         isConnecting = true;
         Notify(nameof(IsConnecting));
         Notify(nameof(ConnectionAction));
@@ -147,7 +147,7 @@ public sealed partial class DashboardViewModel
                 SaveKeyMetadata(publicKey);
             }
             await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshConnect, AuditOutcome.Success);
-            SetConnectionStatus("Подключено по SSH");
+            SetConnectionStatus(UiText.Get("Подключено по SSH"));
             RecordConnection();
             AddConnectionLog("Результат: соединение установлено, сведения о сервере получены.");
             RefreshSession();
@@ -225,7 +225,7 @@ public sealed partial class DashboardViewModel
     internal async Task ConnectSftpAsync(ISftpService service, string? phrase, CancellationToken token)
     {
         AppSecurity.Demand();
-        if (retired) throw new SshUserException("Сеанс закрыт.");
+        if (retired) throw new SshUserException(UiText.Get("Сеанс закрыт."));
         var saved = endpoint;
         ValidateEndpoint(saved.Host, saved.Port, saved.User);
         if (!IsValidFingerprint(saved.Fingerprint))
@@ -319,8 +319,8 @@ public sealed partial class DashboardViewModel
         alertService.Reset();
         await ssh.DisconnectAsync();
         if (wasConnected) await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshDisconnect, AuditOutcome.Success);
-        ResetTelemetry("Подключитесь к серверу, чтобы получить показатели.");
-        SetConnectionStatus("Отключено");
+        ResetTelemetry(UiText.Get("Подключитесь к серверу, чтобы получить показатели."));
+        SetConnectionStatus(UiText.Get("Отключено"));
         RefreshSession();
     }
 

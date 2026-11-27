@@ -1,16 +1,16 @@
-<Shell x:Class="PocketAdmin.AppShell"
+<Shell xmlns:local="clr-namespace:PocketAdmin" x:Class="PocketAdmin.AppShell"
        Title="PocketAdmin" Shell.NavBarIsVisible="False" Shell.FlyoutBehavior="Disabled"
-       Shell.TabBarBackgroundColor="#141D2B" Shell.TabBarForegroundColor="#6EE7D2"
-       Shell.TabBarTitleColor="#6EE7D2" Shell.TabBarUnselectedColor="#B1BDD0">
+       Shell.TabBarBackgroundColor="#172638" Shell.TabBarForegroundColor="#5EEAD4"
+       Shell.TabBarTitleColor="#5EEAD4" Shell.TabBarUnselectedColor="#B8C7D9">
     <TabBar>
-        <ShellContent x:Name="OverviewTab" Title="Обзор" Route="overview">
+        <ShellContent x:Name="OverviewTab" Title="{local:Ui Key='Обзор'}" Route="overview">
             <ShellContent.ContentTemplate>
                 <DataTemplate><ContentPage /></DataTemplate>
             </ShellContent.ContentTemplate>
         </ShellContent>
-        <ShellContent x:Name="TerminalTab" Title="Терминал" Route="terminal" />
-        <ShellContent x:Name="FilesTab" Title="Файлы" Route="files" />
-        <ShellContent x:Name="ServicesTab" Title="Службы" Route="services" />
-        <ShellContent x:Name="ServersTab" Title="Серверы" Route="servers" />
+        <ShellContent x:Name="TerminalTab" Title="{local:Ui Key='Терминал'}" Route="terminal" />
+        <ShellContent x:Name="FilesTab" Title="{local:Ui Key='Файлы'}" Route="files" />
+        <ShellContent x:Name="ServicesTab" Title="{local:Ui Key='Службы'}" Route="services" />
+        <ShellContent x:Name="ServersTab" Title="{local:Ui Key='Серверы'}" Route="servers" />
     </TabBar>
 </Shell>

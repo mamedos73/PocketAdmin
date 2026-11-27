@@ -2,20 +2,31 @@ namespace PocketAdmin;
 
 internal static class AppSecurity
 {
+    private static object? owner;
     private static Func<bool>? allowed;
     private static Func<bool>? isLocked;
     private static Func<string, Task<bool>>? authenticate;
-    internal static bool CanInteract => allowed?.Invoke() ?? true;
+    internal static bool CanInteract => allowed?.Invoke() ?? !OperatingSystem.IsAndroid();
     internal static bool IsLocked => isLocked?.Invoke() == true;
     internal static event Action? Locked;
     internal static event Action? Unlocked;
     internal static event Func<Task>? DisconnectRequested;
 
-    internal static void Attach(Func<bool> allow, Func<bool> locked, Func<string, Task<bool>> auth)
+    internal static void Attach(object caller, Func<bool> allow, Func<bool> locked, Func<string, Task<bool>> auth)
     {
+        owner = caller;
         allowed = allow;
         isLocked = locked;
         authenticate = auth;
+    }
+
+    internal static void Detach(object caller)
+    {
+        if (!ReferenceEquals(owner, caller)) return;
+        allowed = null;
+        isLocked = null;
+        authenticate = null;
+        owner = null;
     }
 
     internal static void LockSessions() => Locked?.Invoke();

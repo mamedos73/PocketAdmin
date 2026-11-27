@@ -7,7 +7,7 @@ public sealed class TerminalViewModel(ISshService ssh)
 {
     private Session? current;
 
-    public string Status { get; private set; } = "Откройте терминал после подключения SSH.";
+    public string Status { get; private set; } = UiText.Get("Откройте терминал после подключения SSH.");
     public bool IsOpen => current is not null;
     public event Action? Changed;
 
@@ -17,13 +17,13 @@ public sealed class TerminalViewModel(ISshService ssh)
             return;
         if (!ssh.IsConnected)
         {
-            SetStatus("Сначала подключитесь к серверу на вкладке «Обзор».");
+            SetStatus(UiText.Get("Сначала подключитесь к серверу на вкладке «Обзор»."));
             return;
         }
 
         var session = new Session();
         current = session;
-        SetStatus("Открываем терминал…");
+        SetStatus(UiText.Get("Открываем терминал…"));
         ShellStream? stream = null;
         Task? writer = null;
         Task? connectionWatch = null;
@@ -36,11 +36,11 @@ public sealed class TerminalViewModel(ISshService ssh)
             session.Stream = stream;
             if (session.Stop.IsCancellationRequested)
             {
-                SetStatus("Терминал закрыт.");
+                SetStatus(UiText.Get("Терминал закрыт."));
                 return;
             }
 
-            SetStatus("Терминал подключён");
+            SetStatus(UiText.Get("Терминал подключён"));
             var shell = stream;
             connectionWatch = Task.Run(async () =>
             {
@@ -79,12 +79,12 @@ public sealed class TerminalViewModel(ISshService ssh)
                 // Передаём байты: декодер терминала сохраняет неполные UTF-8 последовательности.
                 await render(buffer[..count]);
             }
-            SetStatus(connected() ? "Терминал закрыт." : "SSH-соединение потеряно.");
+            SetStatus(connected() ? UiText.Get("Терминал закрыт.") : UiText.Get("SSH-соединение потеряно."));
         }
         catch (Exception)
         {
-            SetStatus(session.Stop.IsCancellationRequested ? "Терминал закрыт." :
-                connected() ? "Ошибка канала терминала." : "SSH-соединение потеряно.");
+            SetStatus(session.Stop.IsCancellationRequested ? UiText.Get("Терминал закрыт.") :
+                connected() ? UiText.Get("Ошибка канала терминала.") : UiText.Get("SSH-соединение потеряно."));
         }
         finally
         {
@@ -101,14 +101,14 @@ public sealed class TerminalViewModel(ISshService ssh)
                 catch (OperationCanceledException) { }
                 catch (Exception)
                 {
-                    SetStatus(connected() ? "Ошибка отправки данных терминала." : "SSH-соединение потеряно.");
+                    SetStatus(connected() ? UiText.Get("Ошибка отправки данных терминала.") : UiText.Get("SSH-соединение потеряно."));
                 }
             }
             if (connectionWatch is not null)
             {
                 try { await connectionWatch; }
                 catch (OperationCanceledException) { }
-                catch (Exception) { SetStatus("SSH-соединение потеряно."); }
+                catch (Exception) { SetStatus(UiText.Get("SSH-соединение потеряно.")); }
             }
             session.Stop.Dispose();
             current = null;
@@ -137,7 +137,7 @@ public sealed class TerminalViewModel(ISshService ssh)
         var session = current;
         if (session is null)
             return;
-        SetStatus("Терминал закрывается…");
+        SetStatus(UiText.Get("Терминал закрывается…"));
         session.Stop.Cancel();
         // Read разблокируется при закрытии канала.
         if (session.Stream is not null)

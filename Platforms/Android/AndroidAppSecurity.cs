@@ -37,7 +37,7 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
     internal void Attach()
     {
         policy = new SecurityPolicy(Options.Enabled);
-        AppSecurity.Attach(() => resumed && policy.CanInteract && !disconnecting, () => IsLocked, ConfirmAsync);
+        AppSecurity.Attach(this, () => resumed && policy.CanInteract && !disconnecting, () => IsLocked, ConfirmAsync);
         receiver = new ScreenReceiver(this);
         using var filter = new IntentFilter(Intent.ActionScreenOff);
         if (OperatingSystem.IsAndroidVersionAtLeast(33))
@@ -157,10 +157,10 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
         body.SetGravity(GravityFlags.Center);
         body.SetPadding(40, 32, 40, 32);
         body.SetBackgroundColor(Android.Graphics.Color.Rgb(12, 18, 28));
-        message = new TextView(activity) { Text = "PocketAdmin заблокирован", TextSize = 22, Gravity = GravityFlags.Center };
+        message = new TextView(activity) { Text = UiText.Get("PocketAdmin заблокирован"), TextSize = 22, Gravity = GravityFlags.Center };
         message.SetTextColor(Android.Graphics.Color.White);
-        var unlock = new Android.Widget.Button(activity) { Text = "Разблокировать" };
-        var emergency = new Android.Widget.Button(activity) { Text = "Отключить все соединения" };
+        var unlock = new Android.Widget.Button(activity) { Text = UiText.Get("Разблокировать") };
+        var emergency = new Android.Widget.Button(activity) { Text = UiText.Get("Отключить все соединения") };
         body.AddView(message);
         body.AddView(unlock);
         body.AddView(emergency);
@@ -181,10 +181,10 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
     {
         if (!resumed || policy?.Locked != true) return;
         long generation = policy.Generation;
-        bool result = await AuthenticateAsync("Разблокировать PocketAdmin");
+        bool result = await AuthenticateAsync(UiText.Get("Разблокировать PocketAdmin"));
         if (disposed || !resumed || !policy.CompleteAuthentication(generation, result))
         {
-            if (message is not null) message.Text = "PocketAdmin заблокирован. Повторите проверку.";
+            if (message is not null) message.Text = UiText.Get("PocketAdmin заблокирован. Повторите проверку.");
             await AuditRuntime.RecordAsync(null, AuditAction.ApplicationUnlock, AuditOutcome.Denied);
             return;
         }
@@ -246,7 +246,7 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
             {
                 using var builder = new BiometricPrompt.Builder(activity);
                 var prompt = builder.SetTitle(title)
-                    .SetNegativeButton("Код устройства", activity.MainExecutor!,
+                    .SetNegativeButton(UiText.Get("Код устройства"), activity.MainExecutor!,
                         new PinFallback(() => StartCredential(title, current))).Build();
                 signal = new CancellationSignal();
                 prompt.Authenticate(signal, activity.MainExecutor!, new Callback(this, current, prompt));
@@ -278,7 +278,7 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
         try
         {
 #pragma warning disable CA1422
-            using var intent = keyguard.CreateConfirmDeviceCredentialIntent(title, "Подтвердите блокировку устройства");
+            using var intent = keyguard.CreateConfirmDeviceCredentialIntent(title, UiText.Get("Подтвердите блокировку устройства"));
 #pragma warning restore CA1422
             if (intent is null) Complete(current, false);
             else
@@ -329,6 +329,9 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
     internal void Dispose()
     {
         disposed = true;
+        resumed = false;
+        timerVersion++;
+        AppSecurity.Detach(this);
         CancelAuthentication();
         unlocked?.TrySetResult(false);
         if (receiver is not null)

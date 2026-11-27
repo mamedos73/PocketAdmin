@@ -2,7 +2,7 @@ namespace PocketAdmin;
 
 internal sealed class MonitoringViewModel(Guid server)
 {
-    internal static IReadOnlyList<string> Periods { get; } = ["1 час", "6 часов", "24 часа", "7 дней", "30 дней"];
+    internal static IReadOnlyList<string> Periods { get; } = [UiText.Get("1 час"), UiText.Get("6 часов"), UiText.Get("24 часа"), UiText.Get("7 дней"), UiText.Get("30 дней")];
     internal MonitoringOptions Options => MonitoringRuntime.Load(server);
     internal MetricDefinition Metric { get; set; } = MetricDefinition.All[0];
     internal int Period { get; set; }

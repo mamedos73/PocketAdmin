@@ -8,6 +8,7 @@ public partial class AppShell : Shell
     private Task? emergency;
     private bool foreground = true;
     private bool initialized;
+    private bool shuttingDown;
 
     public AppShell()
     {
@@ -38,7 +39,7 @@ public partial class AppShell : Shell
 #if ANDROID
         SetTab(TerminalTab, () => workspace is null ? Placeholder() : workspace.NewTerminal());
 #else
-        SetTab(TerminalTab, () => Placeholder("Терминал доступен на Android."));
+        SetTab(TerminalTab, () => Placeholder(UiText.Get("Терминал доступен на Android.")));
 #endif
         initialized = true;
     }
@@ -55,11 +56,11 @@ public partial class AppShell : Shell
         tab.Content = create();
     }
 
-    private static ContentPage Placeholder(string text = "Выберите профиль на вкладке «Серверы».") => new()
+    private static ContentPage Placeholder(string? text = null) => new()
     {
         SafeAreaEdges = SafeAreaEdges.Container,
-        BackgroundColor = Color.FromArgb("#0C121C"),
-        Content = new Label { Text = text, TextColor = Colors.White, Margin = 20, VerticalOptions = LayoutOptions.Center }
+        BackgroundColor = Color.FromArgb("#0B1220"),
+        Content = new Label { Text = text ?? UiText.Get("Выберите профиль на вкладке «Серверы»."), TextColor = Colors.White, Margin = 20, VerticalOptions = LayoutOptions.Center }
     };
 
     internal void SetForeground(bool value)
@@ -92,12 +93,13 @@ public partial class AppShell : Shell
         finally
         {
             emergency = null;
-            servers.RestoreSelection();
+            if (!shuttingDown) servers.RestoreSelection();
         }
     }
 
     internal async Task ShutdownAsync()
     {
+        shuttingDown = true;
         AppSecurity.Locked -= LockWorkspaces;
         AppSecurity.Unlocked -= RefreshBackgroundMonitoring;
         AppSecurity.DisconnectRequested -= CloseAllAsync;
@@ -107,6 +109,11 @@ public partial class AppShell : Shell
 #endif
         SetForeground(false);
         BindWorkspace(null);
+        if (emergency is { } closing)
+        {
+            try { await closing; }
+            catch (Exception) { /* Завершаем освобождение оставшихся сеансов. */ }
+        }
         await Task.WhenAll(connections.SessionIds.Select(connections.CloseAsync));
     }
 }

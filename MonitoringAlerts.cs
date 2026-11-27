@@ -34,7 +34,7 @@ public sealed class AlertService : IAlertService
             if (!outage && now - disconnectedAt.Value >= TimeSpan.FromSeconds(options.OutageSeconds))
             {
                 outage = true;
-                alerts.Add(new(now, "ssh-down", "SSH недоступен"));
+                alerts.Add(new(now, "ssh-down", UiText.Get("SSH недоступен")));
             }
             return alerts;
         }
@@ -43,18 +43,18 @@ public sealed class AlertService : IAlertService
         if (outage)
         {
             outage = false;
-            alerts.Add(new(now, "ssh-up", "SSH-соединение восстановлено"));
+            alerts.Add(new(now, "ssh-up", UiText.Get("SSH-соединение восстановлено")));
         }
 
-        CheckMetric("cpu", options.Cpu, 5, "Высокая загрузка CPU");
-        CheckMetric("ram", options.Ram, 5, "Высокое использование RAM");
-        CheckMetric("disk", options.Disk, 5, "Высокое заполнение диска");
-        CheckMetric("temp", options.Temperature, 3, "Высокая температура CPU");
+        CheckMetric("cpu", options.Cpu, 5, UiText.Get("Высокая загрузка CPU"));
+        CheckMetric("ram", options.Ram, 5, UiText.Get("Высокое использование RAM"));
+        CheckMetric("disk", options.Disk, 5, UiText.Get("Высокое заполнение диска"));
+        CheckMetric("temp", options.Temperature, 3, UiText.Get("Высокая температура CPU"));
         foreach (string unit in new[] { "ssh.service", "tailscaled.service" })
         {
             string? state = services.FirstOrDefault(service => service.Unit == unit)?.State;
             Check(unit, state is "inactive" or "failed", state == "active", state is "active" or "inactive" or "failed",
-                unit == "ssh.service" ? "Служба SSH остановлена" : "Служба Tailscale остановлена");
+                unit == "ssh.service" ? UiText.Get("Служба SSH остановлена") : UiText.Get("Служба Tailscale остановлена"));
         }
         return alerts;
 

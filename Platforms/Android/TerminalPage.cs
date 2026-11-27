@@ -10,7 +10,7 @@ internal sealed class TerminalPage : ContentPage
 {
     private const string TerminalUrl = "file:///android_asset/terminal/index.html";
     private readonly TerminalViewModel model;
-    private readonly Label status = new() { TextColor = Color.FromArgb("#B1BDD0"), VerticalTextAlignment = TextAlignment.Center };
+    private readonly Label status = new() { TextColor = Color.FromArgb("#B8C7D9"), VerticalTextAlignment = TextAlignment.Center };
     private readonly Button toggle = new();
     private Button? controlButton;
     private Button? altButton;
@@ -24,9 +24,9 @@ internal sealed class TerminalPage : ContentPage
     public TerminalPage(TerminalViewModel model, string profileName)
     {
         this.model = model;
-        Title = "Терминал";
+        Title = UiText.Get("Терминал");
         SafeAreaEdges = SafeAreaEdges.Container;
-        BackgroundColor = Color.FromArgb("#0C121C");
+        BackgroundColor = Color.FromArgb("#0B1220");
         toggle.Clicked += async (_, _) =>
         {
             if (model.IsOpen)
@@ -44,7 +44,7 @@ internal sealed class TerminalPage : ContentPage
         {
             Children =
             {
-                new Label { Text = profileName, TextColor = Color.FromArgb("#6EE7D2"), LineBreakMode = LineBreakMode.TailTruncation },
+                new Label { Text = profileName, TextColor = Color.FromArgb("#5EEAD4"), LineBreakMode = LineBreakMode.TailTruncation },
                 status
             }
         });
@@ -78,10 +78,13 @@ internal sealed class TerminalPage : ContentPage
                 altButton = button;
             button.Clicked += async (_, _) =>
             {
+                if (!AppSecurity.CanInteract) return;
                 if (key == "Paste")
                 {
-                    string? value = await Clipboard.Default.GetTextAsync();
-                    if (value is not null && model.IsOpen)
+                    string? value;
+                    try { value = await Clipboard.Default.GetTextAsync(); }
+                    catch (Exception) { return; }
+                    if (AppSecurity.CanInteract && value is { Length: > 0 and <= 100000 } && model.IsOpen)
                     {
                         browser?.RequestFocus();
                         Evaluate($"terminalUi.paste({JsonSerializer.Serialize(value)})");
@@ -101,6 +104,10 @@ internal sealed class TerminalPage : ContentPage
         content.Add(header);
         content.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = keys }, 0, 2);
         var host = new TerminalWebView();
+        host.HandlerChanging += (_, args) =>
+        {
+            if (args.OldHandler?.PlatformView == browser && browser is not null) Shutdown();
+        };
         host.HandlerChanged += (_, _) =>
         {
             if (host.Handler?.PlatformView is not NativeWebView native || browser is not null)
@@ -169,7 +176,7 @@ internal sealed class TerminalPage : ContentPage
     private void UpdateStatus()
     {
         status.Text = model.Status;
-        toggle.Text = model.IsOpen ? "Закрыть" : "Открыть";
+        toggle.Text = model.IsOpen ? UiText.Get("Закрыть") : UiText.Get("Открыть");
         toggle.IsEnabled = ready;
         if (!model.IsOpen)
             UpdateModifiers(false, false);
@@ -183,7 +190,7 @@ internal sealed class TerminalPage : ContentPage
 
     private void PressKey(string key)
     {
-        if (!ready || browser is not { } view)
+        if (!AppSecurity.CanInteract || !ready || browser is not { } view)
             return;
         if (key is "SelectAll" or "Copy" or "Bottom")
         {
@@ -218,8 +225,8 @@ internal sealed class TerminalPage : ContentPage
     {
         if (button is null)
             return;
-        button.BackgroundColor = Color.FromArgb(active ? "#6EE7D2" : "#29374B");
-        button.TextColor = Color.FromArgb(active ? "#0A2524" : "#E5EEF9");
+        button.BackgroundColor = Color.FromArgb(active ? "#5EEAD4" : "#29374B");
+        button.TextColor = Color.FromArgb(active ? "#0A2524" : "#F1F5F9");
         SemanticProperties.SetDescription(button, active ? $"{name}, включён" : $"{name}, выключен");
     }
 
@@ -329,8 +336,9 @@ internal sealed class TerminalPage : ContentPage
         [JavascriptInterface, Export("copy")]
         public void Copy(string value) => MainThread.BeginInvokeOnMainThread(async () =>
         {
-            if (page.ready && !string.IsNullOrEmpty(value))
-                await Clipboard.Default.SetTextAsync(value);
+            if (!AppSecurity.CanInteract || !page.ready || value is not { Length: > 0 and <= 100000 }) return;
+            try { await Clipboard.Default.SetTextAsync(value); }
+            catch (Exception) { /* Буфер устройства может быть недоступен. */ }
         });
     }
 }

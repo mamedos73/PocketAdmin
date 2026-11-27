@@ -9,7 +9,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
     private IReadOnlyList<RemoteEntry> entries = [];
     private IReadOnlyList<RemoteEntry> visibleEntries = [];
     private string path = "/";
-    private string status = "Откройте отдельное соединение SFTP.";
+    private string status = UiText.Get("Откройте отдельное соединение SFTP.");
     private string transferStatus = "";
     private double fraction;
     private bool hasTotal;
@@ -36,7 +36,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
     public double Fraction => fraction;
     public bool HasProgressBar => Busy && hasTotal;
     public bool HasTransfer => transferStatus.Length > 0;
-    public string ConnectionAction => Connected ? "Отключить" : "Подключить";
+    public string ConnectionAction => Connected ? UiText.Get("Отключить") : UiText.Get("Подключить");
     public IReadOnlyList<RemoteEntry> Entries => visibleEntries;
 
     public bool ShowHidden
@@ -63,13 +63,13 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         {
             await service.DisconnectAsync();
             Reset();
-            SetStatus("SFTP отключён.");
+            SetStatus(UiText.Get("SFTP отключён."));
             return;
         }
 
         await dashboard.ConnectSftpAsync(service, phrase, token);
         await NavigateCoreAsync(service.Home, token);
-        SetStatus("SFTP подключён.");
+        SetStatus(UiText.Get("SFTP подключён."));
     }, Connected ? AuditAction.SftpDisconnect : AuditAction.SftpConnect);
 
     internal Task<bool> NavigateAsync(string target) => RunAsync(token => NavigateCoreAsync(target, token));
@@ -79,7 +79,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
     {
         await service.CreateDirectoryAsync(RemotePath.Child(path, name), token);
         await NavigateCoreAsync(path, token);
-        SetStatus("Каталог создан.");
+        SetStatus(UiText.Get("Каталог создан."));
     }, AuditAction.FileCreate);
 
     internal Task<bool> MoveAsync(RemoteEntry entry, string target) => RunAsync(async token =>
@@ -89,7 +89,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
             return;
         await service.MoveAsync(entry, destination, token);
         await NavigateCoreAsync(path, token);
-        SetStatus("Объект перемещён.");
+        SetStatus(UiText.Get("Объект перемещён."));
     }, AuditAction.FileMove);
 
     internal Task<bool> DeleteAsync(RemoteEntry entry) => RunAsync(async token =>
@@ -97,7 +97,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         await ConfirmChangeAsync( "Подтвердите удаление на сервере", token);
         await service.DeleteAsync(entry, token);
         await NavigateCoreAsync(path, token);
-        SetStatus("Объект удалён.");
+        SetStatus(UiText.Get("Объект удалён."));
     }, AuditAction.FileDelete);
 
     internal async Task<RemoteText?> GetTextAsync(RemoteEntry entry)
@@ -114,7 +114,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         {
             await ConfirmChangeAsync( "Подтвердите перезапись файла", token);
             saved = await service.SaveTextAsync(original, text, TransferProgress(), token);
-            SetStatus("Текст сохранён.");
+            SetStatus(UiText.Get("Текст сохранён."));
         }, AuditAction.FileSave);
         return saved;
     }
@@ -136,14 +136,14 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
             token.ThrowIfCancellationRequested();
             await service.UploadAsync(target, source, length, existing, TransferProgress(), token);
             await NavigateCoreAsync(path, token);
-            SetStatus("Файл загружен на Ubuntu.");
+            SetStatus(UiText.Get("Файл загружен на Ubuntu."));
         }, AuditAction.FileUpload);
 
     internal Task<bool> DownloadAsync(RemoteEntry entry, Stream destination) => RunAsync(async token =>
     {
         await service.DownloadAsync(entry, destination, TransferProgress(), token);
         await destination.FlushAsync(token);
-        SetStatus("Файл скачан.");
+        SetStatus(UiText.Get("Файл скачан."));
     }, AuditAction.FileDownload);
 
     private static async Task ConfirmChangeAsync(string title, CancellationToken token)
@@ -182,7 +182,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
             await service.DisconnectAsync();
             if (connected) await AuditRuntime.RecordAsync(dashboard.ProfileId, AuditAction.SftpDisconnect, AuditOutcome.Success);
             Reset();
-            SetStatus("SFTP отключён.");
+            SetStatus(UiText.Get("SFTP отключён."));
         }
         finally { stopping = false; }
     }
@@ -222,12 +222,12 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         catch (AuditDeniedException)
         {
             outcome = AuditOutcome.Denied;
-            SetStatus("Подтверждение не получено.");
+            SetStatus(UiText.Get("Подтверждение не получено."));
         }
         catch (OperationCanceledException)
         {
             outcome = AuditOutcome.Cancelled;
-            SetStatus("Операция отменена.");
+            SetStatus(UiText.Get("Операция отменена."));
         }
         catch (Exception error)
         {

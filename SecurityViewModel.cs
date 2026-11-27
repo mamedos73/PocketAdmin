@@ -3,7 +3,7 @@
 internal sealed class SecurityViewModel(Func<IReadOnlyList<ServerProfile>> profiles)
 {
     internal static IReadOnlyList<int> Days { get; } = [1, 7, 30];
-    internal static IReadOnlyList<string> Periods { get; } = ["24 часа", "7 дней", "30 дней"];
+    internal static IReadOnlyList<string> Periods { get; } = [UiText.Get("24 часа"), UiText.Get("7 дней"), UiText.Get("30 дней")];
     internal static IReadOnlyList<AuditAction> Actions { get; } = Enum.GetValues<AuditAction>();
     internal Guid? Server { get; set; }
     internal bool LocalOnly { get; set; }
@@ -32,19 +32,19 @@ internal sealed class SecurityViewModel(Func<IReadOnlyList<ServerProfile>> profi
 
     internal static string Caption(AuditAction action) => action switch
     {
-        AuditAction.SshConnect => "Подключение SSH", AuditAction.SshDisconnect => "Отключение SSH",
-        AuditAction.SftpConnect => "Подключение SFTP", AuditAction.SftpDisconnect => "Отключение SFTP",
-        AuditAction.Authentication => "Аутентификация SSH",
-        AuditAction.ProfileSave => "Сохранение профиля", AuditAction.ProfileDelete => "Удаление профиля",
-        AuditAction.ProfileImport => "Импорт профиля", AuditAction.HostTrust => "Доверие ключу сервера",
-        AuditAction.KeyReplace => "Сохранение ключа", AuditAction.KeyDelete => "Удаление ключа",
-        AuditAction.FileCreate => "Создание каталога", AuditAction.FileMove => "Перемещение объекта",
-        AuditAction.FileDelete => "Удаление объекта", AuditAction.FileUpload => "Загрузка файла",
-        AuditAction.FileDownload => "Скачивание файла", AuditAction.FileRead => "Чтение файла",
-        AuditAction.FileSave => "Сохранение файла", AuditAction.SystemdStart => "Запуск службы",
-        AuditAction.SystemdStop => "Остановка службы", AuditAction.SystemdRestart => "Перезапуск службы",
-        AuditAction.SystemdEnable => "Включение автозапуска", AuditAction.SystemdDisable => "Отключение автозапуска",
-        AuditAction.EmergencyDisconnect => "Экстренное отключение", AuditAction.ApplicationUnlock => "Разблокировка",
-        AuditAction.PolicyChange => "Настройка защиты", _ => action.ToString()
+        AuditAction.SshConnect => UiText.Get("Подключение SSH"), AuditAction.SshDisconnect => UiText.Get("Отключение SSH"),
+        AuditAction.SftpConnect => UiText.Get("Подключение SFTP"), AuditAction.SftpDisconnect => UiText.Get("Отключение SFTP"),
+        AuditAction.Authentication => UiText.Get("Аутентификация SSH"),
+        AuditAction.ProfileSave => UiText.Get("Сохранение профиля"), AuditAction.ProfileDelete => UiText.Get("Удаление профиля"),
+        AuditAction.ProfileImport => UiText.Get("Импорт профиля"), AuditAction.HostTrust => UiText.Get("Доверие ключу сервера"),
+        AuditAction.KeyReplace => UiText.Get("Сохранение ключа"), AuditAction.KeyDelete => UiText.Get("Удаление ключа"),
+        AuditAction.FileCreate => UiText.Get("Создание каталога"), AuditAction.FileMove => UiText.Get("Перемещение объекта"),
+        AuditAction.FileDelete => UiText.Get("Удаление объекта"), AuditAction.FileUpload => UiText.Get("Загрузка файла"),
+        AuditAction.FileDownload => UiText.Get("Скачивание файла"), AuditAction.FileRead => UiText.Get("Чтение файла"),
+        AuditAction.FileSave => UiText.Get("Сохранение файла"), AuditAction.SystemdStart => UiText.Get("Запуск службы"),
+        AuditAction.SystemdStop => UiText.Get("Остановка службы"), AuditAction.SystemdRestart => UiText.Get("Перезапуск службы"),
+        AuditAction.SystemdEnable => UiText.Get("Включение автозапуска"), AuditAction.SystemdDisable => UiText.Get("Отключение автозапуска"),
+        AuditAction.EmergencyDisconnect => UiText.Get("Экстренное отключение"), AuditAction.ApplicationUnlock => UiText.Get("Разблокировка"),
+        AuditAction.PolicyChange => UiText.Get("Настройка защиты"), _ => action.ToString()
     };
 }

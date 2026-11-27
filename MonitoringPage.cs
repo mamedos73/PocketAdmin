@@ -21,13 +21,13 @@ internal sealed class MonitoringPage : ContentPage
     {
         this.dashboard = dashboard;
         model = new(dashboard.MonitoringProfileId);
-        Title = "История и уведомления";
+        Title = UiText.Get("История и уведомления");
         SafeAreaEdges = SafeAreaEdges.Container;
-        BackgroundColor = Color.FromArgb("#0C121C");
+        BackgroundColor = Color.FromArgb("#0B1220");
         var body = new VerticalStackLayout { Padding = 20, Spacing = 12 };
-        var close = Button("Назад", async () => await Navigation.PopModalAsync());
-        var metric = new Picker { Title = "Показатель", TextColor = Colors.White, ItemsSource = MetricDefinition.All.Select(item => item.Name).ToArray(), SelectedIndex = 0 };
-        var period = new Picker { Title = "Интервал", TextColor = Colors.White, ItemsSource = MonitoringViewModel.Periods.ToArray(), SelectedIndex = 0 };
+        var close = Button(UiText.Get("Назад"), async () => await Navigation.PopModalAsync());
+        var metric = new Picker { Title = UiText.Get("Показатель"), TextColor = Colors.White, ItemsSource = MetricDefinition.All.Select(item => item.Name).ToArray(), SelectedIndex = 0 };
+        var period = new Picker { Title = UiText.Get("Интервал"), TextColor = Colors.White, ItemsSource = MonitoringViewModel.Periods.ToArray(), SelectedIndex = 0 };
         metric.SelectedIndexChanged += async (_, _) =>
         {
             if (metric.SelectedIndex < 0) return;
@@ -40,26 +40,26 @@ internal sealed class MonitoringPage : ContentPage
             model.Period = period.SelectedIndex;
             await RefreshAsync();
         };
-        chart = new GraphicsView { Drawable = plot, HeightRequest = 180, BackgroundColor = Color.FromArgb("#172233") };
-        var buttons = new HorizontalStackLayout { Spacing = 8, Children = { Button("Обновить", RefreshAsync), Button("Экспорт CSV", ExportAsync) } };
-        foreach (var view in new View[] { close, Header(dashboard.ProfileName), Header("История"), metric, period, chart, times, summary, buttons, Header("Предупреждения"), alerts, Header("Настройки мониторинга") })
+        chart = new GraphicsView { Drawable = plot, HeightRequest = 180, BackgroundColor = Color.FromArgb("#172638") };
+        var buttons = new HorizontalStackLayout { Spacing = 8, Children = { Button(UiText.Get("Обновить"), RefreshAsync), Button(UiText.Get("Экспорт CSV"), ExportAsync) } };
+        foreach (var view in new View[] { close, Header(dashboard.ProfileName), Header(UiText.Get("История")), metric, period, chart, times, summary, buttons, Header(UiText.Get("Предупреждения")), alerts, Header(UiText.Get("Настройки мониторинга")) })
             body.Children.Add(view);
         var options = model.Options;
-        AddField(body, "Интервал опроса (5–120 с)", options.PollSeconds);
+        AddField(body, UiText.Get("Интервал опроса (5–120 с)"), options.PollSeconds);
         AddField(body, "CPU (%)", options.Cpu);
         AddField(body, "RAM (%)", options.Ram);
-        AddField(body, "Заполнение диска (%)", options.Disk);
-        AddField(body, "Температура CPU (°C)", options.Temperature);
-        AddField(body, "Недоступность SSH (10–600 с)", options.OutageSeconds);
-        AddField(body, "Задержка порогов и служб (0–600 с)", options.DelaySeconds);
+        AddField(body, UiText.Get("Заполнение диска (%)"), options.Disk);
+        AddField(body, UiText.Get("Температура CPU (°C)"), options.Temperature);
+        AddField(body, UiText.Get("Недоступность SSH (10–600 с)"), options.OutageSeconds);
+        AddField(body, UiText.Get("Задержка порогов и служб (0–600 с)"), options.DelaySeconds);
         background = new Switch { IsToggled = options.Background };
-        body.Children.Add(new HorizontalStackLayout { Spacing = 10, Children = { TextLabel("Разрешить опрос в фоне"), background } });
-        body.Children.Add(Button("Сохранить настройки", SaveAsync));
+        body.Children.Add(new HorizontalStackLayout { Spacing = 10, Children = { TextLabel(UiText.Get("Разрешить опрос в фоне")), background } });
+        body.Children.Add(Button(UiText.Get("Сохранить настройки"), SaveAsync));
 #if ANDROID
-        body.Children.Add(Button("Разрешить уведомления Android", async () =>
+        body.Children.Add(Button(UiText.Get("Разрешить уведомления Android"), async () =>
             status.Text = await AndroidMonitoringService.RequestNotificationsAsync() ? "Уведомления разрешены." : "Android не разрешил уведомления."));
-        body.Children.Add(Button("Запустить фоновый мониторинг", StartBackgroundAsync));
-        body.Children.Add(Button("Остановить фоновый мониторинг", () =>
+        body.Children.Add(Button(UiText.Get("Запустить фоновый мониторинг"), StartBackgroundAsync));
+        body.Children.Add(Button(UiText.Get("Остановить фоновый мониторинг"), () =>
         {
             AndroidMonitoringService.Stop();
             status.Text = "Фоновый мониторинг остановлен.";
@@ -91,12 +91,12 @@ internal sealed class MonitoringPage : ContentPage
             chart.Invalidate();
             times.Text = $"{frame.Start.ToLocalTime():dd.MM HH:mm}  —  {frame.End.ToLocalTime():dd.MM HH:mm}";
             var rows = frame.Points;
-            summary.Text = rows.Count == 0 ? "За выбранный период нет измерений."
+            summary.Text = rows.Count == 0 ? UiText.Get("За выбранный период нет измерений.")
                 : $"Мин. {rows.Min(p => p.Minimum):0.##} {unit}  ·  Макс. {rows.Max(p => p.Maximum):0.##} {unit}\nСреднее {rows.Sum(p => p.Sum) / rows.Sum(p => p.Count):0.##} {unit} · измерений {rows.Sum(p => p.Count)}";
             alerts.Text = string.Join("\n", history.Select(alert => $"{alert.Time.ToLocalTime():dd.MM HH:mm:ss} · {alert.Message}")
-                .DefaultIfEmpty("Предупреждений пока нет."));
+                .DefaultIfEmpty(UiText.Get("Предупреждений пока нет.")));
         }
-        catch (Exception) when (version == refreshVersion) { summary.Text = "Не удалось прочитать историю."; }
+        catch (Exception) when (version == refreshVersion) { summary.Text = UiText.Get("Не удалось прочитать историю."); }
         catch (Exception) { /* Запрос уже заменён новым. */ }
     }
 
@@ -113,9 +113,9 @@ internal sealed class MonitoringPage : ContentPage
             await using var output = activity.ContentResolver?.OpenOutputStream(document, "w") ?? throw new IOException();
             await using var writer = new StreamWriter(output, new UTF8Encoding(false));
             await writer.WriteAsync(csv);
-            status.Text = "История экспортирована.";
+            status.Text = UiText.Get("История экспортирована.");
         }
-        catch (Exception) { status.Text = "Экспорт не завершён."; }
+        catch (Exception) { status.Text = UiText.Get("Экспорт не завершён."); }
 #else
         await Task.CompletedTask;
         status.Text = "Системное сохранение доступно на Android.";

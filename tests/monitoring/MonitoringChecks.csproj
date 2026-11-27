@@ -8,6 +8,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.5" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
-    <Compile Include="../../UbuntuTelemetry.cs;../../ExtendedTelemetry.cs;../../MonitoringAlerts.cs;../../MonitoringHistory.cs" />
+    <Compile Include="../../UbuntuTelemetry.cs;../../ExtendedTelemetry.cs;../../UiText.cs;../../MonitoringAlerts.cs;../../MonitoringHistory.cs" />
   </ItemGroup>
 </Project>
