@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:PocketAdmin" x:Class="PocketAdmin.ServersPage"
+             x:DataType="local:ServersViewModel" SafeAreaEdges="All" BackgroundColor="#0C121C">
+    <Grid Padding="14,8" RowSpacing="8" RowDefinitions="Auto,Auto,*,Auto">
+        <Grid ColumnDefinitions="*,Auto">
+            <VerticalStackLayout VerticalOptions="Center">
+                <Label Text="Серверы" Style="{StaticResource DashboardHeading}"/>
+                <Label Text="{Binding SessionCount}" Style="{StaticResource DashboardMuted}"/>
+            </VerticalStackLayout>
+            <Button Grid.Column="1" Text="Добавить" IsEnabled="{Binding Idle}" Clicked="AddClicked"/>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="8">
+            <Button Text="Импорт JSON" IsEnabled="{Binding Idle}" Clicked="ImportClicked"/>
+            <Button Grid.Column="1" Text="Экспорт JSON" IsEnabled="{Binding Idle}" Clicked="ExportClicked"/>
+        </Grid>
+        <CollectionView Grid.Row="2" ItemsSource="{Binding Cards}" SelectionMode="Single"
+                        SelectionChanged="Selected" IsEnabled="{Binding Idle}">
+            <CollectionView.EmptyView>
+                <Label Text="Добавьте первый сервер." Margin="8,16" Style="{StaticResource DashboardMuted}"/>
+            </CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="local:ServerCard">
+                    <Grid ColumnDefinitions="*,Auto" Padding="8,8" ColumnSpacing="8" BackgroundColor="#141D2B">
+                        <VerticalStackLayout Spacing="3">
+                            <Label Text="{Binding Name}" TextColor="#6EE7D2" FontSize="17"/>
+                            <Label Text="{Binding Address}" TextColor="#E5EEF9" FontSize="13"/>
+                            <Label Text="{Binding Details}" Style="{StaticResource DashboardMuted}" FontSize="11"/>
+                        </VerticalStackLayout>
+                        <Button Grid.Column="1" Text="⋯" VerticalOptions="Center" Clicked="MenuClicked"
+                                SemanticProperties.Description="Действия с сервером"/>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+        <Label Grid.Row="3" Text="{Binding Status}" Style="{StaticResource DashboardMuted}"/>
+    </Grid>
+</ContentPage>

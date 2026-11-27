@@ -20,8 +20,7 @@ public partial class App : Application
 		window.Resumed += (_, _) => shell.SetForeground(true);
 		window.Destroying += (_, _) =>
 		{
-			shell.ShutdownTerminal();
-			shell.SetForeground(false);
+			_ = shell.ShutdownAsync();
 		};
 		return window;
 	}

@@ -5,7 +5,7 @@
              x:DataType="local:ServicesViewModel" SafeAreaEdges="All" BackgroundColor="#0C121C">
     <Grid Padding="14,8" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,*,Auto">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <Label Text="Службы systemd" Style="{StaticResource DashboardHeading}" VerticalTextAlignment="Center"/>
+            <Label Text="{Binding ProfileName}" Style="{StaticResource DashboardHeading}" VerticalTextAlignment="Center" LineBreakMode="TailTruncation"/>
             <Button Grid.Column="1" Text="Обновить" IsEnabled="{Binding Idle}" Clicked="RefreshClicked"/>
         </Grid>
         <SearchBar Grid.Row="1" Placeholder="Имя или описание службы" Text="{Binding Search}"/>

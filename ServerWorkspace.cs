@@ -1,0 +1,50 @@
+namespace PocketAdmin;
+
+internal sealed class ServerWorkspace : IAsyncDisposable
+{
+    internal ServerWorkspace(ServerProfile profile, IServerProfileService storage)
+    {
+        Profile = profile;
+        Ssh = new SshService();
+        Dashboard = new DashboardViewModel(Ssh, profile, storage);
+        Files = new FilesViewModel(new SftpService(), Dashboard);
+        Services = new ServicesViewModel(new SystemdService(Ssh.OpenCommandSession, () => Ssh.IsConnected), profile.Name);
+        Dashboard.CloseFileSession = Files.DisconnectAsync;
+    }
+
+    internal ServerProfile Profile { get; }
+    internal SshService Ssh { get; }
+    internal DashboardViewModel Dashboard { get; }
+    internal FilesViewModel Files { get; }
+    internal ServicesViewModel Services { get; }
+#if ANDROID
+    private TerminalPage? terminal;
+    internal Page NewTerminal() => terminal = new TerminalPage(new TerminalViewModel(Ssh), Profile.Name);
+#endif
+
+    internal void Deactivate()
+    {
+        Dashboard.ClearCredentials();
+        Services.CloseDetails();
+        Services.SetVisible(false);
+#if ANDROID
+        // WebView и PTY относятся к своему профилю. При смене экрана закрываем только PTY.
+        terminal?.Shutdown();
+        terminal = null;
+#endif
+    }
+
+    internal void SetForeground(bool value)
+    {
+        Dashboard.SetForeground(value);
+        Services.SetForeground(value);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Deactivate();
+        SetForeground(false);
+        try { await Files.RetireAsync(); }
+        finally { await Dashboard.RetireAsync(); }
+    }
+}

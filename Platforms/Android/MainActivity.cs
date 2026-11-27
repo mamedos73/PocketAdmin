@@ -13,7 +13,7 @@ public class MainActivity : MauiAppCompatActivity
     private TaskCompletionSource<Stream?>? keyPicker;
     private TaskCompletionSource<Android.Net.Uri?>? transferPicker;
 
-    internal async Task<Android.Net.Uri?> ChooseTransferDocumentAsync(string? downloadName)
+    internal async Task<Android.Net.Uri?> ChooseTransferDocumentAsync(string? downloadName, string? mimeType = null)
     {
         if (transferPicker is not null)
             return null;
@@ -23,7 +23,7 @@ public class MainActivity : MauiAppCompatActivity
         {
             using var intent = new Intent(downloadName is null ? Intent.ActionOpenDocument : Intent.ActionCreateDocument);
             intent.AddCategory(Intent.CategoryOpenable);
-            intent.SetType(downloadName is null ? "*/*" : "application/octet-stream");
+            intent.SetType(mimeType ?? (downloadName is null ? "*/*" : "application/octet-stream"));
             if (downloadName is not null)
                 intent.PutExtra(Intent.ExtraTitle, downloadName);
             StartActivityForResult(intent, TransferPickerRequest);
@@ -34,6 +34,8 @@ public class MainActivity : MauiAppCompatActivity
 
     internal async Task<Stream?> OpenPrivateKeyAsync()
     {
+        if (keyPicker is not null)
+            return null;
         var completion = new TaskCompletionSource<Stream?>(TaskCreationOptions.RunContinuationsAsynchronously);
         keyPicker = completion;
         try

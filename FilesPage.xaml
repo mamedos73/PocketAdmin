@@ -7,7 +7,7 @@
     <Grid Padding="14,8" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,*,Auto">
         <VerticalStackLayout Spacing="5">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <Label Text="Файлы SFTP" Style="{StaticResource DashboardHeading}"
+                <Label Text="{Binding ProfileName}" Style="{StaticResource DashboardHeading}" LineBreakMode="TailTruncation"
                        VerticalTextAlignment="Center" />
                 <Button Grid.Column="1" Text="{Binding ConnectionAction}" IsEnabled="{Binding Idle}"
                         Clicked="ConnectionClicked" />

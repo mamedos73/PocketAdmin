@@ -2,20 +2,22 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-using System.Text.Json;
 
 namespace PocketAdmin;
 
 public sealed partial class DashboardViewModel
 {
-    private const string EndpointStorageKey = "ssh.endpoint.v1";
-    private const string PrivateKeyStorageKey = "ssh.private-key.v1";
     private const int MaximumKeySize = 64 * 1024;
     private readonly ISshService ssh;
-    private SshEndpoint endpoint;
+    private readonly SshEndpoint endpoint;
+    private readonly ServerProfile profile;
+    private readonly IServerProfileService profiles;
+    private bool retired;
+    private Task? pending;
+    public string ProfileName => profile.Name;
+    internal bool Connected => ssh.IsConnected;
     private string connectionStatus = "Отключено";
     private string settingsStatus = "";
-    private string endpointStatus = "";
     private string connectionLog = "";
     private string passphrase = "";
     private string importPassphrase = "";
@@ -23,10 +25,6 @@ public sealed partial class DashboardViewModel
     private bool isBusy;
     private bool isConnecting;
 
-    public string Host { get; set; }
-    public string Port { get; set; }
-    public string User { get; set; }
-    public string Fingerprint { get; set; }
     public string ServerAddress => $"{endpoint.User}@{endpoint.Host}:{endpoint.Port}";
     public string ConnectionStatus => connectionStatus;
     public string ConnectionAction => IsConnecting ? "Подключение…" :
@@ -40,7 +38,6 @@ public sealed partial class DashboardViewModel
         : "Время работы недоступно";
     public bool CanEnterPassphrase => !isBusy && !HasServerInfo;
     public string SettingsStatus => settingsStatus;
-    public string EndpointStatus => endpointStatus;
     public string ConnectionLog => connectionLog;
     public bool HasConnectionLog => connectionLog.Length > 0;
     public bool IsConnecting => isConnecting;
@@ -58,21 +55,19 @@ public sealed partial class DashboardViewModel
     }
 
     public Command ToggleConnectionCommand { get; }
-    public Command SaveSettingsCommand { get; }
     public Command ImportKeyCommand { get; }
     public Command RemoveKeyCommand { get; }
 
-    public DashboardViewModel(ISshService ssh)
+    public DashboardViewModel(ISshService ssh, ServerProfile profile, IServerProfileService profiles)
     {
         this.ssh = ssh;
-        endpoint = LoadEndpoint();
-        (Host, Port, User, Fingerprint) = (endpoint.Host, endpoint.Port.ToString(CultureInfo.InvariantCulture),
-            endpoint.User, endpoint.Fingerprint);
+        this.profile = profile;
+        this.profiles = profiles;
+        endpoint = profile.Endpoint;
         RefreshMetricsCommand = new Command(RequestRefresh, CanRefreshMetrics);
         ToggleConnectionLogCommand = new Command(ToggleConnectionLog);
 
         ToggleConnectionCommand = new Command(async () => await RunAsync(ToggleConnectionAsync, ShowConnectionError), () => !isBusy);
-        SaveSettingsCommand = new Command(async () => await RunAsync(SaveSettingsAsync, SetEndpointStatus), () => !isBusy);
         ImportKeyCommand = new Command(async () => await RunAsync(ImportKeyAsync, SetSettingsStatus), () => !isBusy);
         RemoveKeyCommand = new Command(async () => await RunAsync(RemoveKeyAsync, SetSettingsStatus), () => !isBusy);
     }
@@ -125,6 +120,7 @@ public sealed partial class DashboardViewModel
             var progress = new Progress<string>(AddConnectionLog);
             serverInfo = await ssh.ConnectAsync(endpoint, bytes, secret, progress);
             SetConnectionStatus("Подключено по SSH");
+            RecordConnection();
             AddConnectionLog("Результат: соединение установлено, сведения о сервере получены.");
             RefreshSession();
             StartMonitoring();
@@ -139,30 +135,6 @@ public sealed partial class DashboardViewModel
         }
     }
 
-    private async Task SaveSettingsAsync()
-    {
-        string host = Host?.Trim() ?? "";
-        string user = User?.Trim() ?? "";
-        string fingerprint = Fingerprint?.Trim().TrimEnd('=') ?? "";
-
-        int.TryParse(Port, NumberStyles.None, CultureInfo.InvariantCulture, out int port);
-        ValidateEndpoint(host, port, user);
-        if (!IsValidFingerprint(fingerprint))
-            throw new SshUserException("Введите отпечаток SSH в формате SHA256:…");
-
-        var updated = new SshEndpoint(host, port, user, fingerprint);
-        bool changed = updated != endpoint;
-        if (updated != endpoint && serverInfo is not null)
-            await DisconnectAsync();
-
-        Preferences.Default.Set(EndpointStorageKey, JsonSerializer.Serialize(updated));
-        endpoint = updated;
-        if (changed)
-            SftpProfileChanged?.Invoke();
-        Notify(nameof(ServerAddress));
-        SetEndpointStatus("Настройки сохранены.");
-    }
-
     private static void ValidateEndpoint(string? host, int port, string? user)
     {
         if (Uri.CheckHostName(host) == UriHostNameType.Unknown && !IPAddress.TryParse(host, out _))
@@ -173,12 +145,12 @@ public sealed partial class DashboardViewModel
             throw new SshUserException("Введите имя пользователя Ubuntu в настройках.");
     }
 
-    private static async Task<byte[]> LoadPrivateKeyAsync()
+    private async Task<byte[]> LoadPrivateKeyAsync()
     {
         string? encoded;
         try
         {
-            encoded = await SecureStorage.Default.GetAsync(PrivateKeyStorageKey);
+            encoded = await profiles.ReadKeyAsync(profile.Id);
         }
         catch (Exception)
         {
@@ -202,10 +174,11 @@ public sealed partial class DashboardViewModel
         throw new SshUserException("Сохранённый ключ не удалось прочитать. Импортируйте его заново в настройках.");
     }
 
-    internal event Action? SftpProfileChanged;
+    internal Func<Task>? CloseFileSession { get; set; }
 
     internal async Task ConnectSftpAsync(ISftpService service, string? phrase, CancellationToken token)
     {
+        if (retired) throw new SshUserException("Сеанс закрыт.");
         var saved = endpoint;
         ValidateEndpoint(saved.Host, saved.Port, saved.User);
         if (!IsValidFingerprint(saved.Fingerprint))
@@ -215,6 +188,7 @@ public sealed partial class DashboardViewModel
         {
             await service.ConnectAsync(saved, key, phrase, token);
             token.ThrowIfCancellationRequested();
+            RecordConnection();
         }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
@@ -239,8 +213,9 @@ public sealed partial class DashboardViewModel
             using var parsed = await Task.Run(() => SshService.ReadKey(key, secret));
 
             // Храним исходный файл ключа в SecureStorage, включая его шифрование, если оно было.
-            await SecureStorage.Default.SetAsync(PrivateKeyStorageKey, Convert.ToBase64String(key));
-            SftpProfileChanged?.Invoke();
+            await DisconnectAsync();
+            if (CloseFileSession is not null) await CloseFileSession();
+            await profiles.WriteKeyAsync(profile.Id, Convert.ToBase64String(key));
             SetSettingsStatus("Приватный ключ Ed25519 сохранён.");
         }
         finally
@@ -269,8 +244,8 @@ public sealed partial class DashboardViewModel
         Passphrase = "";
         if (serverInfo is not null)
             await DisconnectAsync();
-        SecureStorage.Default.Remove(PrivateKeyStorageKey);
-        SftpProfileChanged?.Invoke();
+        if (CloseFileSession is not null) await CloseFileSession();
+        profiles.RemoveKey(profile.Id);
         SetSettingsStatus("Приватный ключ удалён из приложения.");
     }
 
@@ -287,11 +262,17 @@ public sealed partial class DashboardViewModel
     }
 
     // Все команды выполняются по очереди. Технические исключения и секреты в интерфейс и журналы не выводятся.
-    private async Task RunAsync(Func<Task> action, Action<string> setStatus)
+    private Task RunAsync(Func<Task> action, Action<string> setStatus)
     {
-        if (isBusy)
-            return;
+        if (isBusy || retired)
+            return Task.CompletedTask;
         SetBusy(true);
+        return pending = RunCoreAsync(action, setStatus);
+    }
+
+    private async Task RunCoreAsync(Func<Task> action, Action<string> setStatus)
+    {
+        await Task.Yield();
         try
         {
             await action();
@@ -306,42 +287,56 @@ public sealed partial class DashboardViewModel
         }
         finally
         {
+            pending = null;
             SetBusy(false);
         }
     }
 
-    private static SshEndpoint LoadEndpoint()
+    private static bool IsValidFingerprint(string? value) => ServerProfileService.IsFingerprint(value);
+
+    internal void ClearCredentials()
     {
-        string saved = Preferences.Default.Get(EndpointStorageKey, "");
-        if (saved.Length > 0)
+        Passphrase = "";
+        ImportPassphrase = "";
+    }
+
+    internal async Task RetireAsync()
+    {
+        retired = true;
+        ClearCredentials();
+        SetForeground(false);
+        if (pending is { } operation)
+            await operation;
+        pending = null;
+        await DisconnectAsync();
+    }
+
+    private void RecordConnection()
+    {
+        try { profiles.MarkConnected(profile.Id, endpoint); }
+        catch (Exception) { AddConnectionLog("Время подключения не удалось сохранить."); }
+    }
+
+    internal Task TestSshAsync(string? phrase) => RunAsync(async () =>
+    {
+        if (Connected)
         {
-            try
-            {
-                if (JsonSerializer.Deserialize<SshEndpoint>(saved) is { Host: not null, User: not null, Fingerprint: not null } settings)
-                    return settings;
-            }
-            catch (JsonException)
-            {
-                // При повреждении локальной записи применяем начальные настройки.
-            }
+            await ssh.ReadTelemetryAsync(CancellationToken.None);
+            AddConnectionLog("Действующий SSH-сеанс отвечает.");
         }
-
-        return new SshEndpoint("100.102.252.116", 22, "roman", "");
-    }
-
-    private static bool IsValidFingerprint(string? value)
-    {
-        if (value is null || !value.StartsWith("SHA256:", StringComparison.Ordinal) || value.Length != 50)
-            return false;
-        Span<byte> hash = stackalloc byte[32];
-        return Convert.TryFromBase64String(value[7..] + "=", hash, out int length) && length == hash.Length;
-    }
+        else
+        {
+            if (serverInfo is not null)
+                await DisconnectAsync();
+            Passphrase = phrase ?? "";
+            await ToggleConnectionAsync();
+        }
+    }, ShowConnectionError);
 
     private void SetBusy(bool value)
     {
         isBusy = value;
         ToggleConnectionCommand.ChangeCanExecute();
-        SaveSettingsCommand.ChangeCanExecute();
         ImportKeyCommand.ChangeCanExecute();
         RemoveKeyCommand.ChangeCanExecute();
         Notify(nameof(CanEnterPassphrase));
@@ -368,12 +363,6 @@ public sealed partial class DashboardViewModel
     {
         settingsStatus = value;
         Notify(nameof(SettingsStatus));
-    }
-
-    private void SetEndpointStatus(string value)
-    {
-        endpointStatus = value;
-        Notify(nameof(EndpointStatus));
     }
 
     private void ShowConnectionError(string message)

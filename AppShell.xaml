@@ -1,46 +1,12 @@
 <Shell x:Class="PocketAdmin.AppShell"
-       xmlns:local="clr-namespace:PocketAdmin"
-       Title="PocketAdmin"
-       Shell.NavBarIsVisible="False"
-       Shell.FlyoutBehavior="Disabled"
-       Shell.TabBarBackgroundColor="#141D2B"
-       Shell.TabBarForegroundColor="#6EE7D2"
-       Shell.TabBarTitleColor="#6EE7D2"
-       Shell.TabBarUnselectedColor="#B1BDD0">
-    <!-- Shell сохраняет отдельную вкладку для каждого раздела. -->
+       Title="PocketAdmin" Shell.NavBarIsVisible="False" Shell.FlyoutBehavior="Disabled"
+       Shell.TabBarBackgroundColor="#141D2B" Shell.TabBarForegroundColor="#6EE7D2"
+       Shell.TabBarTitleColor="#6EE7D2" Shell.TabBarUnselectedColor="#B1BDD0">
     <TabBar>
         <ShellContent x:Name="OverviewTab" Title="Обзор" Route="overview" />
-        <ShellContent x:Name="TerminalTab" Title="Терминал" Route="terminal">
-            <ShellContent.ContentTemplate>
-                <DataTemplate>
-                    <ContentPage SafeAreaEdges="Container">
-                        <VerticalStackLayout Padding="20,24" Spacing="16" MaximumWidthRequest="640">
-                            <Label Text="Терминал" Style="{StaticResource DashboardTitle}"
-                                   SemanticProperties.HeadingLevel="Level1" />
-                            <Border Style="{StaticResource DashboardCard}" Padding="16">
-                                <Label Text="Интерактивный терминал доступен на Android." Style="{StaticResource DashboardMuted}" />
-                            </Border>
-                        </VerticalStackLayout>
-                    </ContentPage>
-                </DataTemplate>
-            </ShellContent.ContentTemplate>
-        </ShellContent>
-        <ShellContent x:Name="FilesTab" Title="Файлы" Route="files">
-            <ShellContent.ContentTemplate>
-                <DataTemplate>
-                    <ContentPage SafeAreaEdges="Container">
-                        <VerticalStackLayout Padding="20,24" Spacing="16" MaximumWidthRequest="640">
-                            <Label Text="Файлы" Style="{StaticResource DashboardTitle}"
-                                   SemanticProperties.HeadingLevel="Level1" />
-                            <Border Style="{StaticResource DashboardCard}" Padding="16">
-                                <Label Text="Файловый менеджер SFTP доступен на Android." Style="{StaticResource DashboardMuted}" />
-                            </Border>
-                        </VerticalStackLayout>
-                    </ContentPage>
-                </DataTemplate>
-            </ShellContent.ContentTemplate>
-        </ShellContent>
+        <ShellContent x:Name="TerminalTab" Title="Терминал" Route="terminal" />
+        <ShellContent x:Name="FilesTab" Title="Файлы" Route="files" />
         <ShellContent x:Name="ServicesTab" Title="Службы" Route="services" />
-        <ShellContent x:Name="SettingsTab" Title="Настройки" Route="settings" />
+        <ShellContent x:Name="ServersTab" Title="Серверы" Route="servers" />
     </TabBar>
 </Shell>

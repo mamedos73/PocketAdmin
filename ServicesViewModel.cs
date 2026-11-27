@@ -4,7 +4,7 @@ using Renci.SshNet.Common;
 
 namespace PocketAdmin;
 
-internal sealed class ServicesViewModel(ISystemdService service) : INotifyPropertyChanged
+internal sealed class ServicesViewModel(ISystemdService service, string profileName) : INotifyPropertyChanged
 {
     private IReadOnlyList<SystemdUnit> units = [];
     private IReadOnlyList<SystemdUnit> visibleUnits = [];
@@ -24,6 +24,7 @@ internal sealed class ServicesViewModel(ISystemdService service) : INotifyProper
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public IReadOnlyList<SystemdUnit> Units => visibleUnits;
+    public string ProfileName => profileName;
     public bool Busy => busy;
     public bool Idle => !busy;
     public string Status => status;

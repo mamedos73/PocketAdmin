@@ -23,6 +23,13 @@ public partial class FilesPage : ContentPage
 #endif
     }
 
+    protected override void OnDisappearing()
+    {
+        // Передача использует свой профиль. Ввод пароля при уходе со страницы очищаем.
+        Secret.Text = "";
+        base.OnDisappearing();
+    }
+
     private async void ConnectionClicked(object? sender, EventArgs e)
     {
         string? phrase = Secret.Text;
@@ -239,7 +246,7 @@ internal sealed class TextEditorPage : ContentPage
         var actions = new HorizontalStackLayout { Spacing = 5, Children = { close, save } };
         var filename = new Label
         {
-            Text = document.Entry.Name, LineBreakMode = LineBreakMode.MiddleTruncation,
+            Text = $"{model.ProfileName}\n{document.Entry.Name}", LineBreakMode = LineBreakMode.MiddleTruncation,
             TextColor = Color.FromArgb("#6EE7D2"), VerticalTextAlignment = TextAlignment.Center
         };
         var header = new Grid();

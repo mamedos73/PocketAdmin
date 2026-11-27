@@ -19,9 +19,11 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
     private CancellationTokenSource? cancellation;
     private Task<bool>? operation;
     private bool stopping;
+    private bool retired;
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public bool Connected => service.HasSession;
+    public string ProfileName => dashboard.ProfileName;
     public bool Disconnected => !Connected;
     public bool Busy => cancellation is not null;
     public bool CanBrowse => Connected && !Busy;
@@ -141,6 +143,12 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
 
     internal void Cancel() => cancellation?.Cancel();
 
+    internal async Task RetireAsync()
+    {
+        retired = true;
+        await DisconnectAsync();
+    }
+
     internal async Task DisconnectAsync()
     {
         stopping = true;
@@ -164,7 +172,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
 
     private Task<bool> RunAsync(Func<CancellationToken, Task> action)
     {
-        if (Busy || stopping)
+        if (Busy || stopping || retired)
             return Task.FromResult(false);
         var source = new CancellationTokenSource();
         cancellation = source;

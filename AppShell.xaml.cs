@@ -2,44 +2,55 @@ namespace PocketAdmin;
 
 public partial class AppShell : Shell
 {
-	public AppShell()
-	{
-		InitializeComponent();
-		// Обзор и настройки используют один сеанс SSH и общую модель представления.
-		var ssh = new SshService();
-		ViewModel = new DashboardViewModel(ssh);
-		services = new ServicesViewModel(new SystemdService(ssh.OpenCommandSession, () => ssh.IsConnected));
+    private readonly ConnectionManager<ServerWorkspace> connections;
+    private ServerWorkspace? current;
+    private bool foreground = true;
+
+    public AppShell()
+    {
+        InitializeComponent();
+        var storage = new ServerProfileService(new MauiProfileStorage());
+        connections = new ConnectionManager<ServerWorkspace>(profile => new ServerWorkspace(profile, storage));
+        var servers = new ServersViewModel(storage, connections, BindWorkspace, () => foreground);
+        ServersTab.Content = new ServersPage(servers);
+        BindWorkspace(null);
+        servers.RestoreSelection();
+    }
+
+    private void BindWorkspace(ServerWorkspace? workspace)
+    {
+        if (workspace == current && OverviewTab.Content is not null)
+            return;
+        current?.Deactivate();
+        current = workspace;
+        OverviewTab.Content = workspace is null ? Placeholder() : new MainPage(workspace.Dashboard);
+        FilesTab.Content = workspace is null ? Placeholder() : new FilesPage(workspace.Files);
+        ServicesTab.Content = workspace is null ? Placeholder() : new ServicesPage(workspace.Services);
 #if ANDROID
-		TerminalTab.ContentTemplate = new DataTemplate(() =>
-			terminal = new TerminalPage(new TerminalViewModel(ssh)));
-		files = new FilesViewModel(new SftpService(), ViewModel);
-		FilesTab.ContentTemplate = new DataTemplate(() => new FilesPage(files));
-		ViewModel.SftpProfileChanged += () => _ = files.DisconnectAsync();
+        TerminalTab.Content = workspace is null ? Placeholder() : workspace.NewTerminal();
+#else
+        TerminalTab.Content = Placeholder("Терминал доступен на Android.");
 #endif
-		OverviewTab.ContentTemplate = new DataTemplate(() => new MainPage(ViewModel));
-		SettingsTab.ContentTemplate = new DataTemplate(() => new SettingsPage(ViewModel));
-		ServicesTab.ContentTemplate = new DataTemplate(() => new ServicesPage(services));
-	}
+    }
 
-	internal DashboardViewModel ViewModel { get; }
-	private readonly ServicesViewModel services;
+    private static ContentPage Placeholder(string text = "Выберите профиль на вкладке «Серверы».") => new()
+    {
+        SafeAreaEdges = SafeAreaEdges.Container,
+        BackgroundColor = Color.FromArgb("#0C121C"),
+        Content = new Label { Text = text, TextColor = Colors.White, Margin = 20, VerticalOptions = LayoutOptions.Center }
+    };
 
-	internal void SetForeground(bool foreground)
-	{
-		ViewModel.SetForeground(foreground);
-		services.SetForeground(foreground);
-	}
+    internal void SetForeground(bool value)
+    {
+        foreground = value;
+        foreach (Guid id in connections.SessionIds)
+            connections.Find(id)?.SetForeground(value);
+    }
 
-#if ANDROID
-	private TerminalPage? terminal;
-	private readonly FilesViewModel files;
-#endif
-
-	internal void ShutdownTerminal()
-	{
-#if ANDROID
-		terminal?.Shutdown();
-		_ = files.DisconnectAsync();
-#endif
-	}
+    internal async Task ShutdownAsync()
+    {
+        SetForeground(false);
+        BindWorkspace(null);
+        await Task.WhenAll(connections.SessionIds.Select(connections.CloseAsync));
+    }
 }

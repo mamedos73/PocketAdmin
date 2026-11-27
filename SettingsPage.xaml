@@ -1,45 +1,16 @@
 <ContentPage x:Class="PocketAdmin.SettingsPage"
-             xmlns:local="clr-namespace:PocketAdmin"
-             x:DataType="local:DashboardViewModel"
-             SafeAreaEdges="Container">
+             xmlns:local="clr-namespace:PocketAdmin" x:DataType="local:DashboardViewModel"
+             SafeAreaEdges="All" BackgroundColor="#0C121C">
     <ScrollView>
-        <VerticalStackLayout Padding="20,24,20,28" Spacing="16" MaximumWidthRequest="640">
-            <Label Text="Настройки" Style="{StaticResource DashboardTitle}" SemanticProperties.HeadingLevel="Level1" />
-            <Border Style="{StaticResource DashboardCard}" Padding="16">
-                <VerticalStackLayout Spacing="8">
-                    <Label Text="Сервер" Style="{StaticResource DashboardHeading}" SemanticProperties.HeadingLevel="Level2" />
-                    <Label Text="Адрес" Style="{StaticResource DashboardMuted}" />
-                    <Entry Text="{Binding Host}" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
-                           SemanticProperties.Description="Адрес сервера" />
-                    <Label Text="Порт" Style="{StaticResource DashboardMuted}" />
-                    <Entry Text="{Binding Port}" Keyboard="Numeric" MaxLength="5" SemanticProperties.Description="Порт" />
-                    <Label Text="Пользователь" Style="{StaticResource DashboardMuted}" />
-                    <Entry Text="{Binding User}" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
-                           SemanticProperties.Description="Имя пользователя SSH" />
-                    <Label Text="Отпечаток ключа сервера Ed25519" Style="{StaticResource DashboardMuted}" />
-                    <Entry Text="{Binding Fingerprint}" Placeholder="SHA256:…" IsSpellCheckEnabled="False"
-                           IsTextPredictionEnabled="False" SemanticProperties.Description="Отпечаток ключа сервера" />
-                    <Label Text="Сверьте отпечаток через доверенный канал перед подключением."
-                           Style="{StaticResource DashboardMuted}" />
-                    <Button Text="Сохранить настройки" Command="{Binding SaveSettingsCommand}"
-                            BackgroundColor="#6EE7D2" TextColor="#0A2524" CornerRadius="12" MinimumHeightRequest="48" />
-                    <Label Text="{Binding EndpointStatus}" Style="{StaticResource DashboardMuted}" />
-                </VerticalStackLayout>
-            </Border>
-            <Border Style="{StaticResource DashboardCard}" Padding="16">
-                <VerticalStackLayout Spacing="8">
-                    <Label Text="Приватный ключ Ed25519" Style="{StaticResource DashboardHeading}"
-                           SemanticProperties.HeadingLevel="Level2" />
-                    <Entry Text="{Binding ImportPassphrase}" Placeholder="Парольная фраза для импорта (если есть)"
-                           IsPassword="True" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
-                    <Button Text="Импортировать ключ" Command="{Binding ImportKeyCommand}"
-                            BackgroundColor="#6EE7D2" TextColor="#0A2524" CornerRadius="12" MinimumHeightRequest="48" />
-                    <Button Text="Удалить ключ из приложения" Command="{Binding RemoveKeyCommand}"
-                            BackgroundColor="#29374B" TextColor="{StaticResource DashboardText}" CornerRadius="12" MinimumHeightRequest="48" />
-                    <Label Text="{Binding SettingsStatus}" Style="{StaticResource DashboardMuted}" />
-                </VerticalStackLayout>
-            </Border>
-            <Label Text="PocketAdmin 0.3.0" Style="{StaticResource DashboardMuted}" />
+        <VerticalStackLayout Padding="20,24" Spacing="12">
+            <Label Text="{Binding ProfileName}" Style="{StaticResource DashboardTitle}"/>
+            <Label Text="Приватный ключ Ed25519" Style="{StaticResource DashboardHeading}"/>
+            <Entry x:Name="Secret" Text="{Binding ImportPassphrase}" Placeholder="Парольная фраза, если есть"
+                   IsPassword="True" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
+            <Button Text="Импортировать ключ" Command="{Binding ImportKeyCommand}"/>
+            <Button Text="Удалить ключ" Clicked="RemoveClicked"/>
+            <Label Text="{Binding SettingsStatus}" Style="{StaticResource DashboardMuted}"/>
+            <Button Text="Закрыть" Clicked="CloseClicked"/>
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

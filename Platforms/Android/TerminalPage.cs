@@ -21,7 +21,7 @@ internal sealed class TerminalPage : ContentPage
     private int outputSequence;
     private TaskCompletionSource? outputRendered;
 
-    public TerminalPage(TerminalViewModel model)
+    public TerminalPage(TerminalViewModel model, string profileName)
     {
         this.model = model;
         Title = "Терминал";
@@ -40,7 +40,14 @@ internal sealed class TerminalPage : ContentPage
         var header = new Grid { Padding = new Thickness(8, 2), ColumnSpacing = 8 };
         header.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
         header.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        header.Add(status);
+        header.Add(new VerticalStackLayout
+        {
+            Children =
+            {
+                new Label { Text = profileName, TextColor = Color.FromArgb("#6EE7D2"), LineBreakMode = LineBreakMode.TailTruncation },
+                status
+            }
+        });
         header.Add(toggle, 1);
 
         var keys = new HorizontalStackLayout { Spacing = 4, Padding = new Thickness(4, 0) };

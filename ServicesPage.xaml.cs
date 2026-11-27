@@ -60,7 +60,7 @@ internal sealed class ServiceDetailsPage : ContentPage
 
         var close = new Button { Text = "Закрыть" };
         close.Clicked += async (_, _) => await CloseAsync();
-        var name = new Label { Text = unit, FontFamily = "monospace", TextColor = Color.FromArgb("#6EE7D2"),
+        var name = new Label { Text = $"{model.ProfileName}\n{unit}", FontFamily = "monospace", TextColor = Color.FromArgb("#6EE7D2"),
             VerticalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.MiddleTruncation };
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
