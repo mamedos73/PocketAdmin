@@ -8,6 +8,8 @@ internal static class MonitoringRuntime
         new(Path.Combine(FileSystem.AppDataDirectory, "telemetry.sqlite3"));
     internal static event Action? BackgroundChanged;
     internal static bool BackgroundRunning { get; private set; }
+    internal static bool BackgroundStarting { get; private set; }
+    internal static string BackgroundStatus { get; private set; } = "Фоновый мониторинг выключен.";
 
     internal static MonitoringOptions Load(Guid id)
     {
@@ -21,11 +23,18 @@ internal static class MonitoringRuntime
     internal static void Save(Guid id, MonitoringOptions options) =>
         Preferences.Default.Set(Key(id), JsonSerializer.Serialize(options));
 
-    internal static void SetBackground(bool running)
+    internal static void StartPending()
     {
-        if (BackgroundRunning == running)
-            return;
+        BackgroundStarting = true;
+        BackgroundStatus = "Android запускает фоновую службу…";
+        BackgroundChanged?.Invoke();
+    }
+
+    internal static void SetBackground(bool running, string? status = null)
+    {
+        BackgroundStarting = false;
         BackgroundRunning = running;
+        BackgroundStatus = status ?? (running ? "Фоновая служба Android работает." : "Фоновый мониторинг выключен.");
         BackgroundChanged?.Invoke();
     }
 

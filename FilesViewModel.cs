@@ -244,11 +244,13 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
                 _ when !service.IsConnected => "Связь с SFTP недоступна. Подключитесь снова.",
                 _ => "Операция SFTP не выполнена. Проверьте доступ и свойства объекта."
             });
-            if (!service.IsConnected)
+            if (error is SshTrustException or SshAuthenticationException || !service.HasSession)
             {
                 await service.DisconnectAsync();
                 Reset();
             }
+            else if (!service.IsConnected)
+                SetStatus("Транспорт SFTP потерян. Следующая операция попробует восстановить сеанс.");
         }
         finally
         {

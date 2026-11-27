@@ -105,7 +105,8 @@ static async Task DisconnectAndRecover(TestSession dropped, TestSession other, b
     for (int i = 0; i < 60 && dropped.Ssh.IsConnected; i++)
         await Task.Delay(50, token);
     Check(!dropped.Ssh.IsConnected && other.Ssh.IsConnected && other.Sftp.IsConnected, "independent SSH failure");
-    await dropped.ConnectAsync(key, token);
+    await dropped.ReconnectSshAsync(key, token);
+    Check(dropped.Ssh.IsConnected, "pinned SSH reconnect with key and no passphrase");
     Check((await dropped.Ssh.ReadTelemetryAsync(token)).Cpu is not null, "reconnected after single-server failure");
 }
 static ServerProfile Fixture(string name, string port, string fingerprint) =>
@@ -142,6 +143,8 @@ sealed class TestSession : IAsyncDisposable
         this.profile = profile;
         Systemd = new SystemdService(Ssh.OpenCommandSession, () => Ssh.IsConnected);
     }
+    internal Task ReconnectSshAsync(byte[] key, CancellationToken token) =>
+        Ssh.ReconnectAsync(profile.Endpoint, key, new Progress<string>(), token);
     internal Task ConnectAsync(byte[] key, CancellationToken token) => Task.WhenAll(
         Ssh.ConnectAsync(profile.Endpoint, key, null, new Progress<string>()),
         Sftp.ConnectAsync(profile.Endpoint, key, null, token));

@@ -114,6 +114,8 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                     refreshSignal.Wait(0);
                 if (serverInfo is null)
                 {
+                    await TryReconnectAsync(token);
+                    if (serverInfo is not null) continue;
                     await StoreMonitoringAsync(null, false);
                     await refreshSignal.WaitAsync(TimeSpan.FromSeconds(MonitoringSettings.PollSeconds), token);
                     continue;
@@ -125,28 +127,26 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                 {
                     var sample = await ssh.ReadTelemetryAsync(token);
                     token.ThrowIfCancellationRequested();
+                    telemetryTimeouts = 0;
                     ApplyTelemetry(sample);
                     await StoreMonitoringAsync(sample, true);
                     token.ThrowIfCancellationRequested();
                     SetMonitoringStatus($"Последнее обновление: {DateTime.Now:HH:mm:ss}" +
                         (historyUnavailable ? " · история недоступна" : ""));
                 }
-                catch (SshConnectionLostException) when (!token.IsCancellationRequested)
+                catch (SshConnectionLostException error) when (!token.IsCancellationRequested)
                 {
-                    serverInfo = null;
-                    ResetTelemetry("Показатели недоступны. Подключитесь к серверу снова.");
-                    ShowConnectionError(UiText.Get("SSH-соединение потеряно."));
-                    RefreshSession();
-                    await ssh.DisconnectAsync();
-                    await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshDisconnect, AuditOutcome.Failed);
-                    await StoreMonitoringAsync(null, false);
+                    await OnTransportLostAsync(error.Message);
                 }
                 catch (Renci.SshNet.Common.SshOperationTimeoutException) when (!token.IsCancellationRequested)
                 {
                     previousCpu = null;
                     UpdateCpuChart(null);
                     await StoreMonitoringAsync(null, false);
-                    SetMonitoringStatus("SSH не ответил вовремя. Повторим опрос.");
+                    if (++telemetryTimeouts >= 2)
+                        await OnTransportLostAsync("Два последовательных тайм-аута команды мониторинга SSH.");
+                    else
+                        SetMonitoringStatus("Тайм-аут команды мониторинга SSH. Повторим опрос.");
                 }
                 catch (Exception) when (!token.IsCancellationRequested)
                 {

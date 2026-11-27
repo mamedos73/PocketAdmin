@@ -24,7 +24,7 @@ public sealed partial class DashboardViewModel
         RequestRefresh();
     }
 
-    private bool CanMonitor => isForeground || (MonitoringRuntime.BackgroundRunning && MonitoringSettings.Background);
+    private bool CanMonitor => AppSecurity.AllowsBackgroundTransport && (isForeground || (MonitoringRuntime.BackgroundRunning && MonitoringSettings.Background));
 
     private async Task StoreMonitoringAsync(ServerTelemetry? sample, bool connected)
     {

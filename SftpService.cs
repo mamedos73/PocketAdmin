@@ -70,7 +70,7 @@ public sealed class SftpService : ISftpService
         }
         catch (Exception) when (rejected)
         {
-            throw new SshUserException("Отпечаток сервера SFTP не совпал с доверенным.");
+            throw new SshTrustException("Отпечаток сервера SFTP не совпал с доверенным.");
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {

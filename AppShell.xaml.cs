@@ -33,7 +33,8 @@ public partial class AppShell : Shell
         current?.Deactivate();
         current = workspace;
         workspace?.Activate();
-        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard));
+        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard, () => new SecurityPage(servers.Security()),
+            () => connections.SessionIds.Any(id => connections.Find(id)?.Dashboard is { Connected: true } dashboard && dashboard.MonitoringSettings.Background)));
         SetTab(FilesTab, () => workspace is null ? Placeholder() : new FilesPage(workspace.Files));
         SetTab(ServicesTab, () => workspace is null ? Placeholder() : new ServicesPage(workspace.Services));
 #if ANDROID
@@ -65,9 +66,16 @@ public partial class AppShell : Shell
 
     internal void SetForeground(bool value)
     {
+        bool changed = foreground != value;
         foreground = value;
         foreach (Guid id in connections.SessionIds)
-            connections.Find(id)?.SetForeground(value && !AppSecurity.IsLocked);
+        {
+            if (connections.Find(id) is not { } workspace) continue;
+            workspace.SetForeground(value && !AppSecurity.IsLocked);
+            if (changed && workspace.Dashboard.Connected)
+                workspace.Dashboard.RecordSessionClosure(value ? "Android: возврат приложения на экран." :
+                    "Android: приложение в фоне. SSH не закрывается при OnStop.");
+        }
     }
 
     private void RefreshBackgroundMonitoring() => SetForeground(foreground);
@@ -79,15 +87,18 @@ public partial class AppShell : Shell
             connections.Find(id)?.LockInterface();
     }
 
-    private Task CloseAllAsync() => emergency ??= CloseAllCoreAsync();
+    private Task CloseAllAsync(string reason) => emergency ??= CloseAllCoreAsync(reason);
 
-    private async Task CloseAllCoreAsync()
+    private async Task CloseAllCoreAsync(string reason)
     {
         await Task.Yield();
 #if ANDROID
         AndroidMonitoringService.Stop();
 #endif
         var ids = connections.SessionIds;
+        foreach (var id in ids)
+            if (connections.Find(id) is { } workspace && (workspace.Dashboard.Connected || workspace.Files.Connected))
+                AppSecurity.RecordSessionClosure(id, reason);
         BindWorkspace(null);
         try { await Task.WhenAll(ids.Select(connections.CloseAsync)); }
         finally
@@ -108,6 +119,9 @@ public partial class AppShell : Shell
         AndroidMonitoringService.Stop();
 #endif
         SetForeground(false);
+        foreach (var id in connections.SessionIds)
+            if (connections.Find(id) is { } workspace && (workspace.Dashboard.Connected || workspace.Files.Connected))
+                AppSecurity.RecordSessionClosure(id, "Android уничтожил окно PocketAdmin. Сеансы этого окна закрыты.");
         BindWorkspace(null);
         if (emergency is { } closing)
         {

@@ -11,6 +11,8 @@ public sealed class AndroidMonitoringService : Service
     private const string StatusChannel = "monitoring_status";
     private const string AlertChannel = "monitoring_alerts";
     private const int StatusNotificationId = 8070;
+    private string? stopReason;
+    private static bool stopAfterStartup;
 
     public override IBinder? OnBind(Intent? intent) => null;
 
@@ -24,7 +26,8 @@ public sealed class AndroidMonitoringService : Service
 
     internal static async Task<bool> StartAsync()
     {
-        if (!await RequestNotificationsAsync())
+        if (MonitoringRuntime.BackgroundStarting || MonitoringRuntime.BackgroundRunning) return true;
+        if (!await RequestNotificationsAsync() || !AppSecurity.CanInteract)
             return false;
         try
         {
@@ -32,17 +35,29 @@ public sealed class AndroidMonitoringService : Service
             if (context is null)
                 return false;
             using var intent = new Intent(context, typeof(AndroidMonitoringService));
+            stopAfterStartup = false;
+            MonitoringRuntime.StartPending();
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
                 context.StartForegroundService(intent);
             else
                 context.StartService(intent);
             return true;
         }
-        catch (Java.Lang.RuntimeException) { return false; }
+        catch (Java.Lang.RuntimeException)
+        {
+            MonitoringRuntime.SetBackground(false, "Android отклонил запрос запуска фоновой службы.");
+            return false;
+        }
     }
 
     internal static void Stop()
     {
+        if (MonitoringRuntime.BackgroundStarting && !MonitoringRuntime.BackgroundRunning)
+        {
+            // Android требует сначала опубликовать уведомление для принятого запроса запуска.
+            stopAfterStartup = true;
+            return;
+        }
         var context = Android.App.Application.Context;
         using var intent = new Intent(context, typeof(AndroidMonitoringService));
         context.StopService(intent);
@@ -52,6 +67,7 @@ public sealed class AndroidMonitoringService : Service
     {
         if (intent?.Action == "pocketadmin.monitoring.stop")
         {
+            stopReason = "Фоновый мониторинг остановлен из уведомления.";
             StopSelf();
             return StartCommandResult.NotSticky;
         }
@@ -71,16 +87,29 @@ public sealed class AndroidMonitoringService : Service
             else
                 StartForeground(StatusNotificationId, notification);
             MonitoringRuntime.SetBackground(true);
+            if (stopAfterStartup)
+            {
+                stopAfterStartup = false;
+                StopSelf();
+            }
         }
-        catch (Java.Lang.RuntimeException) { StopSelf(); }
+        catch (Java.Lang.RuntimeException)
+        {
+            stopReason = "Android отклонил запуск фоновой службы.";
+            StopSelf();
+        }
         return StartCommandResult.NotSticky;
     }
 
-    public override void OnTimeout(int startId, ForegroundService fgsType) => StopSelf();
+    public override void OnTimeout(int startId, ForegroundService fgsType)
+    {
+        stopReason = "Android остановил фоновую службу по лимиту времени.";
+        StopSelf();
+    }
 
     public override void OnDestroy()
     {
-        MonitoringRuntime.SetBackground(false);
+        MonitoringRuntime.SetBackground(false, stopReason);
         base.OnDestroy();
     }
 

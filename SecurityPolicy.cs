@@ -1,7 +1,8 @@
-﻿namespace PocketAdmin;
+namespace PocketAdmin;
 
 internal sealed record SecurityOptions(bool Enabled, int DelaySeconds, bool LockOnScreenOff, bool SecureScreens, bool Disconnect)
 {
+    internal bool AllowsTransport(bool locked) => !locked || !Disconnect;
     internal static IReadOnlyList<int> Delays { get; } = [0, 30, 60, 300, 900];
 }
 

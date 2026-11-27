@@ -15,8 +15,16 @@ public sealed class SshService : ISshService
 
     public bool IsConnected => client?.IsConnected == true;
 
-    public async Task<ServerInfo> ConnectAsync(SshEndpoint endpoint, byte[] key, string? passphrase, IProgress<string> progress)
+    public Task<ServerInfo> ConnectAsync(SshEndpoint endpoint, byte[] key, string? passphrase, IProgress<string> progress) =>
+        ConnectCoreAsync(endpoint, key, passphrase, progress, CancellationToken.None);
+
+    internal Task<ServerInfo> ReconnectAsync(SshEndpoint endpoint, byte[] key, IProgress<string> progress, CancellationToken token) =>
+        ConnectCoreAsync(endpoint, key, null, progress, token);
+
+    private async Task<ServerInfo> ConnectCoreAsync(SshEndpoint endpoint, byte[] key, string? passphrase,
+        IProgress<string> progress, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         await DisconnectAsync();
 
         // Разбор зашифрованного ключа выполняется вне потока интерфейса.
@@ -63,29 +71,37 @@ public sealed class SshService : ISshService
         try
         {
             progress.Report("TCP: подключение к серверу и ожидание ответа SSH.");
-            using (var deadline = new CancellationTokenSource(ConnectTimeout))
+            using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                deadline.CancelAfter(ConnectTimeout);
                 await candidate.ConnectAsync(deadline.Token);
+            }
             if (!candidate.IsConnected)
                 throw new SshUserException("SSH-сеанс завершился до подтверждения аутентификации.");
 
             progress.Report("Аутентификация пройдена. Читаем сведения об Ubuntu.");
 
             // Фиксированные команды читают только сведения о системе.
-            string hostName = await ReadAsync(candidate, "hostname");
-            string kernel = await ReadAsync(candidate, "uname -r");
-            string uptime = await ReadAsync(candidate, "cat /proc/uptime");
+            string hostName = await ReadAsync(candidate, "hostname", token);
+            string kernel = await ReadAsync(candidate, "uname -r", token);
+            string uptime = await ReadAsync(candidate, "cat /proc/uptime", token);
             string uptimeSeconds = uptime.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
             if (!double.TryParse(uptimeSeconds, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds)
                 || !double.IsFinite(seconds) || seconds < 0 || seconds >= TimeSpan.MaxValue.TotalSeconds)
                 throw new SshUserException("Сервер вернул время работы в неизвестном формате.");
 
             var info = new ServerInfo(hostName, kernel, TimeSpan.FromSeconds(seconds));
+            token.ThrowIfCancellationRequested();
             client = candidate;
             return info;
         }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(token);
+        }
         catch (Exception) when (hostKeyRejected)
         {
-            throw new SshUserException("Отпечаток сервера не совпал. Сверьте ключ сервера через доверенный канал.");
+            throw new SshTrustException("Отпечаток сервера не совпал. Сверьте ключ сервера через доверенный канал.");
         }
         catch (SshAuthenticationException)
         {
@@ -155,7 +171,12 @@ public sealed class SshService : ISshService
         catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
             (error is SocketException or SshConnectionException || !connection.IsConnected))
         {
-            throw new SshConnectionLostException();
+            throw new SshConnectionLostException(error switch
+            {
+                SocketException socket => "Сетевая ошибка SSH: " + socket.SocketErrorCode,
+                SshConnectionException sshError => "Сервер или транспорт завершил SSH: " + sshError.DisconnectReason,
+                _ => "SSH.NET сообщил о закрытом транспорте."
+            });
         }
     }
 
@@ -249,11 +270,11 @@ public sealed class SshService : ISshService
         throw new SshUserException("Выберите приватный ключ Ed25519.");
     }
 
-    private static async Task<string> ReadAsync(SshClient connection, string commandText)
+    private static async Task<string> ReadAsync(SshClient connection, string commandText, CancellationToken token)
     {
         using var command = connection.CreateCommand(commandText);
         command.CommandTimeout = CommandTimeout;
-        await command.ExecuteAsync();
+        await command.ExecuteAsync(token);
         string output = command.Result;
         if (command.ExitStatus != 0 || string.IsNullOrWhiteSpace(output))
             throw new SshUserException("Подключение установлено, но прочитать сведения о сервере не удалось.");
@@ -262,6 +283,7 @@ public sealed class SshService : ISshService
 }
 
 internal class SshUserException(string message) : Exception(message);
+internal sealed class SshTrustException(string message) : SshUserException(message);
 internal sealed class SshLoginException(string message) : SshUserException(message);
 
-internal sealed class SshConnectionLostException : Exception;
+internal sealed class SshConnectionLostException(string reason = "SSH.NET сообщил о закрытом транспорте.") : Exception(reason);

@@ -14,6 +14,17 @@
                 </Border>
             </Grid>
 
+            <Border Style="{StaticResource DashboardCard}" Padding="14">
+                <VerticalStackLayout Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="Фоновый мониторинг" Style="{StaticResource DashboardHeading}" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" x:Name="BackgroundToggle" Toggled="BackgroundToggled"
+                                SemanticProperties.Description="Фоновый мониторинг" />
+                    </Grid>
+                    <Label x:Name="BackgroundStatus" Style="{StaticResource DashboardMuted}" />
+                    <Button Text="Соединения при блокировке" Clicked="OpenConnectionPolicy" />
+                </VerticalStackLayout>
+            </Border>
             <Button Text="{local:Ui Key='История и уведомления'}" Clicked="OpenMonitoring" />
 
             <Border Style="{StaticResource DashboardCard}" Padding="16">

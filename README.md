@@ -1,4 +1,4 @@
-# PocketAdmin 1.0.0-rc.1
+# PocketAdmin 1.0.0-rc.2
 
 Android-приложение для администрирования Linux-серверов через SSH. Поддерживает несколько профилей, терминал, SFTP, просмотр и управление systemd, мониторинг, предупреждения и локальный журнал действий.
 
@@ -8,9 +8,9 @@ Android-приложение для администрирования Linux-с�
 
 ```powershell
 adb devices -l
-Get-FileHash -Algorithm SHA256 .\PocketAdmin-1.0.0-rc.1-android-arm64.apk
-apksigner verify --print-certs .\PocketAdmin-1.0.0-rc.1-android-arm64.apk
-adb install -r .\PocketAdmin-1.0.0-rc.1-android-arm64.apk
+Get-FileHash -Algorithm SHA256 .\PocketAdmin-1.0.0-rc.2-android-arm64.apk
+apksigner verify --print-certs .\PocketAdmin-1.0.0-rc.2-android-arm64.apk
+adb install -r .\PocketAdmin-1.0.0-rc.2-android-arm64.apk
 ```
 
 Обновление установленного экземпляра требует того же идентификатора пакета, допустимой версии сборки и совместимой подписи. Порядок смены подписи описан в [SECURITY.md](SECURITY.md).
@@ -25,6 +25,6 @@ dotnet restore PocketAdmin.csproj -p:TargetFrameworks=net11.0-android
 dotnet build PocketAdmin.csproj -c Release -p:TargetFrameworks=net11.0-android -p:PublishReadyToRun=false --no-restore
 ```
 
-Релизный APK находится в `bin/Release/net11.0-android`. Для тестов нужны Node.js и .NET 11. Команды и результаты перечислены в [TEST_REPORT.md](TEST_REPORT.md).
+Релизный APK находится в `bin/Release/net11.0-android`. Для тестов нужны Node.js и .NET 11. Команды и базовые результаты перечислены в [TEST_REPORT.md](TEST_REPORT.md). Проверки фоновых соединений собраны в [отчёте RC.2](RC2_TEST_REPORT_RU.md).
 
 [Руководство](USER_GUIDE_RU.md) · [Архитектура](ARCHITECTURE.md) · [Безопасность](SECURITY.md) · [Лицензии](THIRD_PARTY_NOTICES.md) · [История изменений](CHANGELOG.md) · [Заметки о выпуске](RELEASE_NOTES.md)

@@ -7,10 +7,15 @@ internal static class AppSecurity
     private static Func<bool>? isLocked;
     private static Func<string, Task<bool>>? authenticate;
     internal static bool CanInteract => allowed?.Invoke() ?? !OperatingSystem.IsAndroid();
-    internal static bool IsLocked => isLocked?.Invoke() == true;
+    internal static bool IsLocked => isLocked?.Invoke() ?? OperatingSystem.IsAndroid();
+    internal static bool AllowsBackgroundTransport => !IsLocked || ReadOptions(true).AllowsTransport(locked: true);
     internal static event Action? Locked;
     internal static event Action? Unlocked;
-    internal static event Func<Task>? DisconnectRequested;
+    internal static event Func<string, Task>? DisconnectRequested;
+    private static readonly Dictionary<Guid, string> SessionClosures = new();
+    internal static string? SessionClosure(Guid id) => SessionClosures.GetValueOrDefault(id);
+    internal static void RecordSessionClosure(Guid id, string cause) => SessionClosures[id] = cause;
+    internal static void ClearSessionClosure(Guid id) => SessionClosures.Remove(id);
 
     internal static void Attach(object caller, Func<bool> allow, Func<bool> locked, Func<string, Task<bool>> auth)
     {
@@ -32,10 +37,12 @@ internal static class AppSecurity
     internal static void LockSessions() => Locked?.Invoke();
     internal static void UnlockSessions() => Unlocked?.Invoke();
 
-    internal static async Task DisconnectAllAsync()
+    internal static Task DisconnectAllAsync() => DisconnectAllAsync("Экстренное отключение по запросу пользователя.");
+
+    internal static async Task DisconnectAllAsync(string reason)
     {
         if (DisconnectRequested is { } handlers)
-            await Task.WhenAll(handlers.GetInvocationList().Cast<Func<Task>>().Select(handler => handler()));
+            await Task.WhenAll(handlers.GetInvocationList().Cast<Func<string, Task>>().Select(handler => handler(reason)));
     }
 
     internal static async Task<bool> ConfirmAsync(string title) =>

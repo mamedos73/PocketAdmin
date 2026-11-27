@@ -76,6 +76,7 @@ public sealed partial class DashboardViewModel
         this.profile = profile;
         this.profiles = profiles;
         endpoint = profile.Endpoint;
+        if (AppSecurity.SessionClosure(profile.Id) is { } cause) AddConnectionLog(cause);
         RefreshMetricsCommand = new Command(RequestRefresh, CanRefreshMetrics);
         ToggleConnectionLogCommand = new Command(ToggleConnectionLog);
 
@@ -88,6 +89,8 @@ public sealed partial class DashboardViewModel
         RemoveKeyCommand = new Command(async () => await RunAsync(RemoveKeyAsync, SetSettingsStatus), () => !isBusy);
     }
 
+    internal void RecordSessionClosure(string reason) => AddConnectionLog(reason);
+
     private async Task ToggleConnectionAsync()
     {
         string secret = Passphrase;
@@ -95,10 +98,16 @@ public sealed partial class DashboardViewModel
         if (serverInfo is not null)
         {
             await DisconnectAsync();
-            AddConnectionLog("Результат: соединение закрыто.");
+            AddConnectionLog("SSH отключён пользователем.");
             return;
         }
 
+        if (tracking)
+        {
+            tracking = false;
+            if (monitoringCancellation is { } pendingMonitor) await pendingMonitor.CancelAsync();
+            await monitoringTask;
+        }
         connectionLog = "";
         SetConnectionStatus(UiText.Get("Подключение…"));
         isConnecting = true;
@@ -151,6 +160,9 @@ public sealed partial class DashboardViewModel
             RecordConnection();
             AddConnectionLog("Результат: соединение установлено, сведения о сервере получены.");
             RefreshSession();
+            AppSecurity.ClearSessionClosure(profile.Id);
+            reconnectAllowed = string.IsNullOrEmpty(secret);
+            reconnectAttempt = 0;
             tracking = true;
             StartMonitoring();
             RequestRefresh();
@@ -312,6 +324,7 @@ public sealed partial class DashboardViewModel
     {
         bool wasConnected = ssh.IsConnected;
         tracking = false;
+        reconnectAllowed = false;
         serverInfo = null;
         if (monitoringCancellation is { } cancellation)
             await cancellation.CancelAsync();

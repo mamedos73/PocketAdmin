@@ -28,6 +28,7 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
     private bool disconnecting;
     private const int StrongBiometricOrCredential = 0x000f | 0x8000;
     private bool lockEngaged;
+    private string lockReason = "Блокировка при запуске приложения.";
 
     private long Now => SystemClock.ElapsedRealtime();
     internal SecurityOptions Options => AppSecurity.ReadOptions(keyguard.IsDeviceSecure);
@@ -53,7 +54,7 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
         resumed = true;
         stopped = false;
         timerVersion++;
-        policy.Evaluate(Options, Now);
+        if (policy.Evaluate(Options, Now)) lockReason = "Истёк интервал блокировки в фоне.";
         policy.Resume();
         if (policy.Locked)
             Engage();
@@ -74,7 +75,7 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
         if (credentialActivity) return;
         CancelAuthentication();
         policy.Suspend(Now);
-        if (policy.Evaluate(Options, Now)) Engage();
+        if (policy.Evaluate(Options, Now)) Engage("Блокировка при сворачивании без задержки.");
         if (!policy.Locked && Options.Enabled)
             _ = DelayAsync(++timerVersion, Options.DelaySeconds);
     }
@@ -83,7 +84,7 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
     {
         await Task.Delay(TimeSpan.FromSeconds(seconds));
         if (!disposed && stopped && version == timerVersion && policy?.Evaluate(Options, Now) == true)
-            Engage();
+            Engage("Истёк интервал блокировки в фоне.");
     }
 
     private void ScreenOff()
@@ -92,36 +93,43 @@ internal sealed class AndroidAppSecurity(MainActivity activity)
         if (!credentialActivity)
             CancelAuthentication();
         if (policy.Evaluate(Options, Now, screenOff: true))
-            Engage();
+            Engage("Выключение экрана Android.");
     }
 
     internal void LockNow()
     {
         if (policy?.Lock() == true)
-            Engage();
+            Engage("Ручная блокировка приложения.");
     }
 
     internal void SettingsChanged() => ApplyWindowPolicy();
 
-    private void Engage()
+    private void Engage(string? reason = null)
     {
+        if (reason is not null) lockReason = reason;
         ApplyWindowPolicy();
         if (!lockEngaged)
         {
             lockEngaged = true;
             AppSecurity.LockSessions();
             if (Options.Disconnect && !disconnecting)
-                _ = DisconnectAsync();
+                _ = DisconnectAsync(lockReason);
         }
         SetContentVisibility(false);
         if (resumed)
             ShowCurtain();
     }
 
-    private async Task DisconnectAsync()
+    private async Task DisconnectAsync(string? reason = null)
     {
         disconnecting = true;
-        try { await AuditRuntime.TrackAsync(null, AuditAction.EmergencyDisconnect, AppSecurity.DisconnectAllAsync); }
+        try
+        {
+            if (reason is null)
+                await AuditRuntime.TrackAsync(null, AuditAction.EmergencyDisconnect, AppSecurity.DisconnectAllAsync);
+            else
+                await AppSecurity.DisconnectAllAsync("Политика безопасности закрыла соединения. " + reason);
+        }
         catch (Exception) { if (message is not null) message.Text = "Не удалось подтвердить закрытие всех соединений."; }
         finally { disconnecting = false; }
     }

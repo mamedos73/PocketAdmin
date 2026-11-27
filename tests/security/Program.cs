@@ -19,6 +19,8 @@ try
 finally { System.Globalization.CultureInfo.CurrentUICulture = originalCulture; }
 
 var options = new SecurityOptions(true, 30, true, false, true);
+Check(options.AllowsTransport(false) && !options.AllowsTransport(true), "background versus locked disconnect policy");
+Check((options with { Disconnect = false }).AllowsTransport(true), "retained background transport when explicitly permitted");
 var state = new SecurityPolicy(true);
 Check(state.Locked && !state.CanInteract, "cold start locked");
 Check(!state.CompleteAuthentication(0, false) && state.Locked, "cancellation leaves lock");
