@@ -5,7 +5,7 @@ namespace PocketAdmin;
 
 public sealed partial class DashboardViewModel : INotifyPropertyChanged
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
+
     private readonly SemaphoreSlim refreshSignal = new(0, 1);
     private readonly Queue<CpuPoint> cpuPoints = new();
     private CancellationTokenSource? monitoringCancellation;
@@ -64,7 +64,7 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
     public void SetForeground(bool foreground)
     {
         isForeground = foreground;
-        if (foreground)
+        if (CanMonitor)
             StartMonitoring();
         else
         {
@@ -92,7 +92,7 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
 
     private void StartMonitoring()
     {
-        if (!isForeground || serverInfo is null || monitoringCancellation is not null)
+        if (!CanMonitor || !tracking || retired || monitoringCancellation is not null)
             return;
 
         var cancellation = new CancellationTokenSource();
@@ -112,6 +112,13 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                 long started = Stopwatch.GetTimestamp();
                 if (refreshSignal.CurrentCount > 0)
                     refreshSignal.Wait(0);
+                if (serverInfo is null)
+                {
+                    await StoreMonitoringAsync(null, false);
+                    await refreshSignal.WaitAsync(TimeSpan.FromSeconds(MonitoringSettings.PollSeconds), token);
+                    continue;
+                }
+
                 SetRefreshing(true);
                 SetMonitoringStatus("Обновляем показатели…");
                 try
@@ -119,21 +126,32 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                     var sample = await ssh.ReadTelemetryAsync(token);
                     token.ThrowIfCancellationRequested();
                     ApplyTelemetry(sample);
-                    SetMonitoringStatus($"Последнее обновление: {DateTime.Now:HH:mm:ss}");
+                    await StoreMonitoringAsync(sample, true);
+                    token.ThrowIfCancellationRequested();
+                    SetMonitoringStatus($"Последнее обновление: {DateTime.Now:HH:mm:ss}" +
+                        (historyUnavailable ? " · история недоступна" : ""));
                 }
                 catch (SshConnectionLostException) when (!token.IsCancellationRequested)
                 {
                     serverInfo = null;
-                    ResetTelemetry("Мониторинг остановлен. Подключитесь к серверу снова.");
+                    ResetTelemetry("Показатели недоступны. Подключитесь к серверу снова.");
                     ShowConnectionError("SSH-соединение потеряно.");
                     RefreshSession();
                     await ssh.DisconnectAsync();
-                    return;
+                    await StoreMonitoringAsync(null, false);
+                }
+                catch (Renci.SshNet.Common.SshOperationTimeoutException) when (!token.IsCancellationRequested)
+                {
+                    previousCpu = null;
+                    UpdateCpuChart(null);
+                    await StoreMonitoringAsync(null, false);
+                    SetMonitoringStatus("SSH не ответил вовремя. Повторим опрос.");
                 }
                 catch (Exception) when (!token.IsCancellationRequested)
                 {
                     previousCpu = null;
                     UpdateCpuChart(null);
+                    await StoreMonitoringAsync(null, ssh.IsConnected);
                     SetMonitoringStatus("Не удалось обновить показатели. Последние доступные данные сохранены.");
                 }
                 finally
@@ -141,7 +159,7 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                     SetRefreshing(false);
                 }
 
-                TimeSpan delay = PollInterval - Stopwatch.GetElapsedTime(started);
+                TimeSpan delay = TimeSpan.FromSeconds(MonitoringSettings.PollSeconds) - Stopwatch.GetElapsedTime(started);
                 if (delay > TimeSpan.Zero)
                     await refreshSignal.WaitAsync(delay, token);
             }
@@ -180,6 +198,10 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
 
     private void ResetTelemetry(string status)
     {
+        lastExtended = null;
+        lastExtendedTime = 0;
+        extendedSummary = "Данные недоступны";
+        Notify(nameof(ExtendedSummary));
         telemetry = null;
         previousCpu = null;
         cpuPercent = null;

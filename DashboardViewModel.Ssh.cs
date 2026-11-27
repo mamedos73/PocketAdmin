@@ -128,7 +128,9 @@ public sealed partial class DashboardViewModel
             RecordConnection();
             AddConnectionLog("Результат: соединение установлено, сведения о сервере получены.");
             RefreshSession();
+            tracking = true;
             StartMonitoring();
+            RequestRefresh();
         }
         finally
         {
@@ -256,10 +258,12 @@ public sealed partial class DashboardViewModel
 
     private async Task DisconnectAsync()
     {
+        tracking = false;
         serverInfo = null;
         if (monitoringCancellation is { } cancellation)
             await cancellation.CancelAsync();
         await monitoringTask;
+        alertService.Reset();
         await ssh.DisconnectAsync();
         ResetTelemetry("Подключитесь к серверу, чтобы получить показатели.");
         SetConnectionStatus("Отключено");

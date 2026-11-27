@@ -16,15 +16,15 @@ public sealed record CpuCounters(ulong Total, ulong Idle)
 }
 
 public sealed record MemoryUsage(ulong TotalKiB, ulong AvailableKiB);
-public sealed record DiskUsage(string Device, string Mount, string Usage, string FileSystem = "", bool IsTechnical = false)
+public sealed record DiskUsage(string Device, string Mount, string Usage, string FileSystem = "", bool IsTechnical = false, double? Percent = null)
 {
     public string Description => FileSystem.Length == 0 ? Device : $"{Device} · {FileSystem}";
 }
-public sealed record MonitoredService(string Name, string Unit, string Status, bool IsActive);
+public sealed record MonitoredService(string Name, string Unit, string Status, bool IsActive, string? State = null);
 public sealed record ServerTelemetry(
     CpuCounters? Cpu, string? Processor, int? LogicalCores, MemoryUsage? Memory,
     IReadOnlyList<DiskUsage> Disks, double? Temperature, TimeSpan? Uptime,
-    IReadOnlyList<MonitoredService> Services);
+    IReadOnlyList<MonitoredService> Services, ExtendedTelemetry? Extended = null);
 public sealed record CpuPoint(double Time, double? Percent);
 public sealed record CpuChartFrame(double Time, IReadOnlyList<CpuPoint> Points);
 
@@ -58,7 +58,7 @@ internal static partial class UbuntuTelemetry
         printf '\n@ssh\n'; timeout 1s systemctl show --property=LoadState --property=ActiveState ssh.service 2>/dev/null
         printf '\n@tailscale\n'; timeout 1s systemctl show --property=LoadState --property=ActiveState tailscaled.service 2>/dev/null
         :
-        """.ReplaceLineEndings("\n");
+        """.ReplaceLineEndings("\n") + "\n" + ExtendedCommand.ReplaceLineEndings("\n");
 
     internal static ServerTelemetry Parse(string text)
     {
@@ -82,12 +82,13 @@ internal static partial class UbuntuTelemetry
         int cores = info.Count(line => FieldName(line) == "processor");
         string? model = FindField(info, "model name") ?? FindField(info, "Hardware")
             ?? FindField(info, "Processor") ?? FindField(info, "cpu model");
+        var extended = ParseExtended(Lines);
         return new ServerTelemetry(
             ParseCpu(stat.FirstOrDefault(line => line.StartsWith("cpu ") || line.StartsWith("cpu\t"))),
             model, cores > 0 ? cores : null, ParseMemory(Lines("memory")),
-            ParseDisks(Lines("disks")), ParseTemperature(Lines("temperature")),
+            ParseDisks(Lines("disks")), extended.Sensors.Where(sensor => sensor.IsCpu).Select(sensor => (double?)sensor.Degrees).Max() ?? ParseTemperature(Lines("temperature")),
             ParseUptime(Lines("uptime").FirstOrDefault()),
-            [ParseService("SSH", "ssh.service", Lines("ssh")), ParseService("Tailscale", "tailscaled.service", Lines("tailscale"))]);
+            [ParseService("SSH", "ssh.service", Lines("ssh")), ParseService("Tailscale", "tailscaled.service", Lines("tailscale"))], extended);
     }
 
     private static CpuCounters? ParseCpu(string? line)
@@ -139,7 +140,7 @@ internal static partial class UbuntuTelemetry
             bool technical = !hasCapacity || type is "tmpfs" or "devtmpfs" or "squashfs"
                 or "proc" or "sysfs" or "devpts" or "ramfs";
             disks.Add(new DiskUsage(match.Groups["device"].Value, match.Groups["mount"].Value,
-                usage, type, technical));
+                usage, type, technical, hasCapacity ? PositiveNumber(match.Groups["percent"].Value.TrimEnd('%')) : null));
         }
         return disks;
     }
@@ -180,7 +181,7 @@ internal static partial class UbuntuTelemetry
             "reloading" => "Перезагружается",
             "maintenance" => "Обслуживание",
             _ => "Состояние недоступно"
-        }, state == "active");
+        }, state == "active", state);
     }
 
     private static string[] SplitFields(string? line) => (line ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

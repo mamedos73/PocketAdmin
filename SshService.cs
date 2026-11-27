@@ -145,7 +145,7 @@ public sealed class SshService : ISshService
         try
         {
             using var command = connection.CreateCommand(UbuntuTelemetry.Command);
-            command.CommandTimeout = CommandTimeout;
+            command.CommandTimeout = TimeSpan.FromSeconds(9);
             await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (command.ExitStatus != 0 || string.IsNullOrWhiteSpace(command.Result))

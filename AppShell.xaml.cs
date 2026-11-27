@@ -10,6 +10,7 @@ public partial class AppShell : Shell
     public AppShell()
     {
         InitializeComponent();
+        MonitoringRuntime.BackgroundChanged += RefreshBackgroundMonitoring;
         var storage = new ServerProfileService(new MauiProfileStorage());
         connections = new ConnectionManager<ServerWorkspace>(profile => new ServerWorkspace(profile, storage));
         var servers = new ServersViewModel(storage, connections, BindWorkspace, () => foreground);
@@ -63,8 +64,14 @@ public partial class AppShell : Shell
             connections.Find(id)?.SetForeground(value);
     }
 
+    private void RefreshBackgroundMonitoring() => SetForeground(foreground);
+
     internal async Task ShutdownAsync()
     {
+        MonitoringRuntime.BackgroundChanged -= RefreshBackgroundMonitoring;
+#if ANDROID
+        AndroidMonitoringService.Stop();
+#endif
         SetForeground(false);
         BindWorkspace(null);
         await Task.WhenAll(connections.SessionIds.Select(connections.CloseAsync));
