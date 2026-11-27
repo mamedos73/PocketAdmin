@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Android.Webkit;
 using Java.Interop;
+using AndroidView = Android.Views.View;
 using NativeWebView = Android.Webkit.WebView;
 
 namespace PocketAdmin;
@@ -24,7 +25,7 @@ internal sealed class TerminalPage : ContentPage
     {
         this.model = model;
         Title = "Терминал";
-        SafeAreaEdges = SafeAreaEdges.All;
+        SafeAreaEdges = SafeAreaEdges.Container;
         BackgroundColor = Color.FromArgb("#0C121C");
         toggle.Clicked += async (_, _) =>
         {
@@ -88,11 +89,10 @@ internal sealed class TerminalPage : ContentPage
 
         var content = new Grid();
         content.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        content.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         content.RowDefinitions.Add(new RowDefinition(GridLength.Star));
+        content.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         content.Add(header);
-        // Верхняя панель остаётся доступной при открытой экранной клавиатуре.
-        content.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = keys }, 0, 1);
+        content.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = keys }, 0, 2);
         var host = new TerminalWebView();
         host.HandlerChanged += (_, _) =>
         {
@@ -111,7 +111,10 @@ internal sealed class TerminalPage : ContentPage
             browser = native;
             native.LoadUrl(TerminalUrl);
         };
-        content.Add(host, 0, 2);
+        content.Add(host, 0, 1);
+        var keyboardInsets = new KeyboardInsets(content);
+        content.HandlerChanged += (_, _) => keyboardInsets.Attach(content.Handler?.PlatformView as AndroidView);
+        content.HandlerChanging += (_, _) => keyboardInsets.Attach(null);
         Content = content;
     }
 
@@ -210,6 +213,68 @@ internal sealed class TerminalPage : ContentPage
     {
         // Мост доступен только встроенной странице терминала.
         public override bool ShouldOverrideUrlLoading(NativeWebView? view, IWebResourceRequest? request) => true;
+    }
+
+    private sealed class KeyboardInsets(Grid layout) : Java.Lang.Object, AndroidView.IOnApplyWindowInsetsListener
+    {
+        private AndroidView? view;
+
+        public void Attach(AndroidView? next)
+        {
+            if (view is { } old)
+            {
+                if (old.ViewTreeObserver is { IsAlive: true } observer)
+                    observer.GlobalLayout -= OnLayout;
+                old.SetOnApplyWindowInsetsListener(null);
+            }
+            view = next;
+            if (next is null)
+                return;
+
+            next.SetOnApplyWindowInsetsListener(this);
+            if (next.ViewTreeObserver is { IsAlive: true } current)
+                current.GlobalLayout += OnLayout;
+            next.RequestApplyInsets();
+        }
+
+        public Android.Views.WindowInsets OnApplyWindowInsets(AndroidView? target, Android.Views.WindowInsets? insets)
+        {
+            target?.Post(Update);
+            return target?.OnApplyWindowInsets(insets) ?? insets!;
+        }
+
+        private void OnLayout(object? sender, EventArgs e) => Update();
+
+        private void Update()
+        {
+            if (view is not { Height: > 0 } current ||
+                current.Resources?.DisplayMetrics?.Density is not > 0f)
+                return;
+
+            using var visible = new Android.Graphics.Rect();
+            current.GetWindowVisibleDisplayFrame(visible);
+            var keyboardTop = visible.Bottom;
+            if (OperatingSystem.IsAndroidVersionAtLeast(30) && current.RootWindowInsets is { } insets)
+            {
+                var ime = Android.Views.WindowInsets.Type.Ime();
+                if (!insets.IsVisible(ime))
+                {
+                    layout.Padding = Thickness.Zero;
+                    return;
+                }
+                if (current.Context?.GetSystemService(Android.Content.Context.WindowService) is Android.Views.IWindowManager manager &&
+                    manager.CurrentWindowMetrics?.Bounds is { } window)
+                    keyboardTop = window.Bottom - insets.GetInsets(ime).Bottom;
+            }
+
+            // Учитываем только перекрытие: в режиме AdjustResize Android может уже уменьшить окно.
+            var position = new int[2];
+            current.GetLocationOnScreen(position);
+            var overlap = Math.Max(0, position[1] + current.Height - keyboardTop);
+            var padding = new Thickness(0, 0, 0, overlap / current.Resources.DisplayMetrics.Density);
+            if (layout.Padding != padding)
+                layout.Padding = padding;
+        }
     }
 
     private sealed class Bridge(TerminalPage page) : Java.Lang.Object
