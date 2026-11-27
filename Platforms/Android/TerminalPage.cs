@@ -125,6 +125,13 @@ internal sealed class TerminalPage : ContentPage
         Content = content;
     }
 
+    internal void CloseForLock()
+    {
+        model.Close();
+        outputRendered?.TrySetCanceled();
+        Evaluate("terminalUi.reset()");
+    }
+
     internal void Shutdown()
     {
         ready = false;

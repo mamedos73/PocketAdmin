@@ -7,7 +7,8 @@
             <Label Text="Приватный ключ Ed25519" Style="{StaticResource DashboardHeading}"/>
             <Entry x:Name="Secret" Text="{Binding ImportPassphrase}" Placeholder="Парольная фраза, если есть"
                    IsPassword="True" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"/>
-            <Button Text="Импортировать ключ" Command="{Binding ImportKeyCommand}"/>
+            <Label Text="{Binding KeyDetails}" Style="{StaticResource DashboardMuted}"/>
+            <Button Text="Импортировать или заменить ключ" Clicked="ImportClicked"/>
             <Button Text="Удалить ключ" Clicked="RemoveClicked"/>
             <Label Text="{Binding SettingsStatus}" Style="{StaticResource DashboardMuted}"/>
             <Button Text="Закрыть" Clicked="CloseClicked"/>

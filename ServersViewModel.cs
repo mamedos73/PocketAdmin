@@ -22,6 +22,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
     public string Status => status;
     public string SessionCount => $"Открытые сеансы: {connections.SessionIds.Count} / {connections.Limit}";
     public bool Idle => !busy;
+    internal SecurityViewModel Security() => new(() => storage.Profiles);
 
     internal void RestoreSelection()
     {
@@ -56,7 +57,9 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
         var previous = storage.Profiles.FirstOrDefault(item => item.Id == draft.Id);
         bool restart = previous is not null && connections.Find(draft.Id) is not null;
         bool active = connections.ActiveId == draft.Id;
+        AppSecurity.Demand();
         var saved = storage.Save(draft);
+        await AuditRuntime.RecordAsync(saved.Id, AuditAction.ProfileSave, AuditOutcome.Success);
         if (restart)
             await CloseCoreAsync(saved.Id);
         if (active || connections.ActiveId is null && storage.ActiveId == saved.Id)
@@ -74,9 +77,13 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
 
     internal Task RemoveAsync(Guid id) => RunAsync(async () =>
     {
+        if (!await AuditRuntime.AuthorizeAsync(id, AuditAction.ProfileDelete, "Подтвердите удаление профиля и ключа")) return;
         bool active = connections.ActiveId == id;
         await CloseCoreAsync(id);
+        AppSecurity.Demand();
         storage.Remove(id);
+        Preferences.Default.Remove("public-key-" + id.ToString("N"));
+        await AuditRuntime.RecordAsync(id, AuditAction.ProfileDelete, AuditOutcome.Success);
         if (active && storage.Profiles.FirstOrDefault(item => item.Id == storage.ActiveId) is { } next)
             Activate(next);
         Report("Профиль и его ключ удалены.");
@@ -98,13 +105,15 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
     {
         var target = Latest(profile.Id);
         string observed = await ServerProbe.FingerprintAsync(target);
-        if (!await confirm(observed))
+        if (!await confirm(observed) || !await AuditRuntime.AuthorizeAsync(target.Id, AuditAction.HostTrust, "Подтвердите изменение доверенного отпечатка"))
             return;
         bool active = connections.ActiveId == target.Id;
         await CloseCoreAsync(target.Id);
+        AppSecurity.Demand();
         var trusted = storage.Trust(target.Id, target.Host, target.Port, observed);
         if (active)
             Activate(trusted);
+        await AuditRuntime.RecordAsync(target.Id, AuditAction.HostTrust, AuditOutcome.Success);
         Report("Доверенный отпечаток сохранён.");
     });
 
@@ -118,7 +127,11 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
     {
         if (await read() is not { } json)
             return;
+        AppSecurity.Demand();
+        var existing = storage.Profiles.Select(item => item.Id).ToHashSet();
         int count = storage.Import(json);
+        foreach (var imported in storage.Profiles.Where(item => !existing.Contains(item.Id)))
+            await AuditRuntime.RecordAsync(imported.Id, AuditAction.ProfileImport, AuditOutcome.Success);
         if (connections.ActiveId is null && storage.Profiles.FirstOrDefault(p => p.Id == storage.ActiveId) is { } profile)
             Activate(profile);
         Report($"Импортировано: {count}. Подтвердите отпечаток каждого сервера.");
@@ -173,7 +186,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
 
     private async Task<bool> RunAsync(Func<Task> work)
     {
-        if (busy)
+        if (busy || !AppSecurity.CanInteract)
             return false;
         busy = true;
         Notify(nameof(Idle));

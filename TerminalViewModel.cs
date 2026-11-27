@@ -13,7 +13,7 @@ public sealed class TerminalViewModel(ISshService ssh)
 
     public async Task RunAsync(uint columns, uint rows, Func<byte[], Task> render)
     {
-        if (current is not null)
+        if (current is not null || !AppSecurity.CanInteract)
             return;
         if (!ssh.IsConnected)
         {
@@ -60,7 +60,7 @@ public sealed class TerminalViewModel(ISshService ssh)
                 try
                 {
                     await foreach (var operation in session.Input.Reader.ReadAllAsync(session.Stop.Token))
-                        operation(shell);
+                        if (AppSecurity.CanInteract) operation(shell);
                 }
                 catch (Exception) when (!session.Stop.IsCancellationRequested)
                 {
@@ -118,7 +118,7 @@ public sealed class TerminalViewModel(ISshService ssh)
 
     public void Send(byte[] bytes)
     {
-        if (current?.Stream is not null)
+        if (AppSecurity.CanInteract && current?.Stream is not null)
         {
             Enqueue(shell =>
             {

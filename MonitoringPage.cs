@@ -109,6 +109,7 @@ internal sealed class MonitoringPage : ContentPage
                 await activity.ChooseTransferDocumentAsync("PocketAdmin-history.csv", "text/csv") is not { } document)
                 return;
             string csv = await model.ExportAsync();
+            AppSecurity.Demand();
             await using var output = activity.ContentResolver?.OpenOutputStream(document, "w") ?? throw new IOException();
             await using var writer = new StreamWriter(output, new UTF8Encoding(false));
             await writer.WriteAsync(csv);
@@ -165,6 +166,7 @@ internal sealed class MonitoringPage : ContentPage
         var button = new Button { Text = text };
         button.Clicked += async (_, _) =>
         {
+            if (!AppSecurity.CanInteract) return;
             button.IsEnabled = false;
             try { await action(); }
             finally { button.IsEnabled = true; }

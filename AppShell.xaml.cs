@@ -4,6 +4,8 @@ public partial class AppShell : Shell
 {
     private readonly ConnectionManager<ServerWorkspace> connections;
     private ServerWorkspace? current;
+    private readonly ServersViewModel servers;
+    private Task? emergency;
     private bool foreground = true;
     private bool initialized;
 
@@ -13,8 +15,11 @@ public partial class AppShell : Shell
         MonitoringRuntime.BackgroundChanged += RefreshBackgroundMonitoring;
         var storage = new ServerProfileService(new MauiProfileStorage());
         connections = new ConnectionManager<ServerWorkspace>(profile => new ServerWorkspace(profile, storage));
-        var servers = new ServersViewModel(storage, connections, BindWorkspace, () => foreground);
+        servers = new ServersViewModel(storage, connections, BindWorkspace, () => foreground);
         ServersTab.ContentTemplate = new DataTemplate(() => new ServersPage(servers));
+        AppSecurity.Locked += LockWorkspaces;
+        AppSecurity.Unlocked += RefreshBackgroundMonitoring;
+        AppSecurity.DisconnectRequested += CloseAllAsync;
         servers.RestoreSelection();
         if (!initialized)
             BindWorkspace(null);
@@ -61,13 +66,41 @@ public partial class AppShell : Shell
     {
         foreground = value;
         foreach (Guid id in connections.SessionIds)
-            connections.Find(id)?.SetForeground(value);
+            connections.Find(id)?.SetForeground(value && !AppSecurity.IsLocked);
     }
 
     private void RefreshBackgroundMonitoring() => SetForeground(foreground);
 
+    private void LockWorkspaces()
+    {
+        SetForeground(foreground);
+        foreach (Guid id in connections.SessionIds)
+            connections.Find(id)?.LockInterface();
+    }
+
+    private Task CloseAllAsync() => emergency ??= CloseAllCoreAsync();
+
+    private async Task CloseAllCoreAsync()
+    {
+        await Task.Yield();
+#if ANDROID
+        AndroidMonitoringService.Stop();
+#endif
+        var ids = connections.SessionIds;
+        BindWorkspace(null);
+        try { await Task.WhenAll(ids.Select(connections.CloseAsync)); }
+        finally
+        {
+            emergency = null;
+            servers.RestoreSelection();
+        }
+    }
+
     internal async Task ShutdownAsync()
     {
+        AppSecurity.Locked -= LockWorkspaces;
+        AppSecurity.Unlocked -= RefreshBackgroundMonitoring;
+        AppSecurity.DisconnectRequested -= CloseAllAsync;
         MonitoringRuntime.BackgroundChanged -= RefreshBackgroundMonitoring;
 #if ANDROID
         AndroidMonitoringService.Stop();

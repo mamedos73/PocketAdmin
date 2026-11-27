@@ -39,6 +39,17 @@ public sealed partial class DashboardViewModel
         : "Время работы недоступно";
     public bool CanEnterPassphrase => !isBusy && !HasServerInfo;
     public string SettingsStatus => settingsStatus;
+    private string KeyMetadataName => "public-key-" + profile.Id.ToString("N");
+    public string KeyDetails => Preferences.Default.Get(KeyMetadataName, "Для сохранённого ключа отпечаток появится после подключения.");
+    internal Guid ProfileId => profile.Id;
+
+    private void SaveKeyMetadata(Renci.SshNet.PrivateKeyFile key)
+    {
+        var algorithm = key.HostKeyAlgorithms.First(item => item.Name == "ssh-ed25519");
+        string digest = Convert.ToBase64String(SHA256.HashData(algorithm.Data)).TrimEnd('=');
+        Preferences.Default.Set(KeyMetadataName, "Ed25519 · SHA256:" + digest);
+        Notify(nameof(KeyDetails));
+    }
     public string ConnectionLog => connectionLog;
     public bool HasConnectionLog => connectionLog.Length > 0;
     public bool IsConnecting => isConnecting;
@@ -123,7 +134,19 @@ public sealed partial class DashboardViewModel
             AddConnectionLog("Ключ загружен. Проверяем формат и парольную фразу, если она нужна.");
             // Progress передаёт события SSH.NET в поток интерфейса.
             var progress = new Progress<string>(AddConnectionLog);
+            AppSecurity.Demand();
             serverInfo = await ssh.ConnectAsync(endpoint, bytes, secret, progress);
+            if (!AppSecurity.CanInteract)
+            {
+                await DisconnectAsync();
+                throw new OperationCanceledException();
+            }
+            if (!Preferences.Default.ContainsKey(KeyMetadataName))
+            {
+                using var publicKey = await Task.Run(() => SshService.ReadKey(bytes, secret));
+                SaveKeyMetadata(publicKey);
+            }
+            await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshConnect, AuditOutcome.Success);
             SetConnectionStatus("Подключено по SSH");
             RecordConnection();
             AddConnectionLog("Результат: соединение установлено, сведения о сервере получены.");
@@ -131,6 +154,22 @@ public sealed partial class DashboardViewModel
             tracking = true;
             StartMonitoring();
             RequestRefresh();
+        }
+        catch (SshLoginException)
+        {
+            await AuditRuntime.RecordAsync(profile.Id, AuditAction.Authentication, AuditOutcome.Failed);
+            await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshConnect, AuditOutcome.Denied);
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshConnect, AuditOutcome.Cancelled);
+            throw;
+        }
+        catch (Exception)
+        {
+            await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshConnect, AuditOutcome.Failed);
+            throw;
         }
         finally
         {
@@ -185,6 +224,7 @@ public sealed partial class DashboardViewModel
 
     internal async Task ConnectSftpAsync(ISftpService service, string? phrase, CancellationToken token)
     {
+        AppSecurity.Demand();
         if (retired) throw new SshUserException("Сеанс закрыт.");
         var saved = endpoint;
         ValidateEndpoint(saved.Host, saved.Port, saved.User);
@@ -193,6 +233,7 @@ public sealed partial class DashboardViewModel
         byte[] key = await LoadPrivateKeyAsync();
         try
         {
+            AppSecurity.Demand();
             await service.ConnectAsync(saved, key, phrase, token);
             token.ThrowIfCancellationRequested();
             RecordConnection();
@@ -219,10 +260,15 @@ public sealed partial class DashboardViewModel
             key = buffer[..size];
             using var parsed = await Task.Run(() => SshService.ReadKey(key, secret));
 
+            if (!await AuditRuntime.AuthorizeAsync(profile.Id, AuditAction.KeyReplace, "Подтвердите сохранение ключа SSH"))
+                return;
             // Храним исходный файл ключа в SecureStorage, включая его шифрование, если оно было.
             await DisconnectAsync();
             if (CloseFileSession is not null) await CloseFileSession();
-            await profiles.WriteKeyAsync(profile.Id, Convert.ToBase64String(key));
+            AppSecurity.Demand();
+            await AuditRuntime.TrackAsync(profile.Id, AuditAction.KeyReplace,
+                () => profiles.WriteKeyAsync(profile.Id, Convert.ToBase64String(key)));
+            SaveKeyMetadata(parsed);
             SetSettingsStatus("Приватный ключ Ed25519 сохранён.");
         }
         finally
@@ -247,17 +293,24 @@ public sealed partial class DashboardViewModel
 
     private async Task RemoveKeyAsync()
     {
+        if (!await AuditRuntime.AuthorizeAsync(profile.Id, AuditAction.KeyDelete, "Подтвердите удаление ключа SSH"))
+            return;
         ImportPassphrase = "";
         Passphrase = "";
         if (serverInfo is not null)
             await DisconnectAsync();
         if (CloseFileSession is not null) await CloseFileSession();
+        AppSecurity.Demand();
         profiles.RemoveKey(profile.Id);
+        Preferences.Default.Remove(KeyMetadataName);
+        Notify(nameof(KeyDetails));
+        await AuditRuntime.RecordAsync(profile.Id, AuditAction.KeyDelete, AuditOutcome.Success);
         SetSettingsStatus("Приватный ключ удалён из приложения.");
     }
 
     private async Task DisconnectAsync()
     {
+        bool wasConnected = ssh.IsConnected;
         tracking = false;
         serverInfo = null;
         if (monitoringCancellation is { } cancellation)
@@ -265,6 +318,7 @@ public sealed partial class DashboardViewModel
         await monitoringTask;
         alertService.Reset();
         await ssh.DisconnectAsync();
+        if (wasConnected) await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshDisconnect, AuditOutcome.Success);
         ResetTelemetry("Подключитесь к серверу, чтобы получить показатели.");
         SetConnectionStatus("Отключено");
         RefreshSession();
@@ -273,7 +327,7 @@ public sealed partial class DashboardViewModel
     // Все команды выполняются по очереди. Технические исключения и секреты в интерфейс и журналы не выводятся.
     private Task RunAsync(Func<Task> action, Action<string> setStatus)
     {
-        if (isBusy || retired)
+        if (isBusy || retired || !AppSecurity.CanInteract)
             return Task.CompletedTask;
         SetBusy(true);
         return pending = RunCoreAsync(action, setStatus);
@@ -284,8 +338,10 @@ public sealed partial class DashboardViewModel
         await Task.Yield();
         try
         {
+            AppSecurity.Demand();
             await action();
         }
+        catch (OperationCanceledException) { }
         catch (SshUserException error)
         {
             setStatus(error.Message);

@@ -1,0 +1,68 @@
+﻿using Microsoft.Data.Sqlite;
+using PocketAdmin;
+
+static void Check(bool value, string label)
+{
+    if (!value) throw new Exception(label);
+    Console.WriteLine("PASS " + label);
+}
+
+var options = new SecurityOptions(true, 30, true, false, true);
+var state = new SecurityPolicy(true);
+Check(state.Locked && !state.CanInteract, "cold start locked");
+Check(!state.CompleteAuthentication(0, false) && state.Locked, "cancellation leaves lock");
+Check(!state.CompleteAuthentication(1, true) && state.Locked, "stale callback rejected");
+Check(state.CompleteAuthentication(0, true) && state.CanInteract, "successful system authentication");
+state.Suspend(1000);
+Check(!state.CanInteract && !state.CompleteAuthentication(state.Generation, true), "no background authorization");
+Check(state.Evaluate(options, 1001, screenOff: true), "screen-off lock");
+foreach (int seconds in SecurityOptions.Delays)
+{
+    var policy = new SecurityPolicy(false);
+    policy.Suspend(0);
+    if (seconds > 0) Check(!policy.Evaluate(options with { DelaySeconds = seconds }, seconds * 1000L - 1), $"grace before {seconds}s");
+    Check(policy.Evaluate(options with { DelaySeconds = seconds }, seconds * 1000L), $"lock at {seconds}s");
+}
+var disabled = new SecurityPolicy(false);
+disabled.Suspend(0);
+Check(!disabled.Evaluate(options with { Enabled = false }, 999999, true), "automatic lock disabled");
+
+string directory = Path.Combine(Path.GetTempPath(), "pa-audit-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(directory);
+try
+{
+    string path = Path.Combine(directory, "audit.sqlite3");
+    var now = DateTimeOffset.UtcNow;
+    var a = Guid.NewGuid();
+    var b = Guid.NewGuid();
+    var log = new AuditService(path);
+    await log.RecordAsync(new(now.AddDays(-31), a, AuditAction.SshConnect, AuditOutcome.Success));
+    await log.RecordAsync(new(now.AddDays(-2), a, AuditAction.SshConnect, AuditOutcome.Success));
+    await log.RecordAsync(new(now.AddHours(-2), a, AuditAction.FileDelete, AuditOutcome.Denied));
+    await log.RecordAsync(new(now.AddHours(-1), b, AuditAction.FileDelete, AuditOutcome.Success));
+    await log.RecordAsync(new(now, null, AuditAction.ApplicationUnlock, AuditOutcome.Success));
+    var all = await log.ReadAsync(null, now.AddDays(-90), null, 100);
+    Check(all.Count == 4 && all[0].Server is null, "audit retention and ordering");
+    var selection = await log.ReadAsync(a, now.AddDays(-1), AuditAction.FileDelete, 100);
+    Check(selection.Single().Outcome == AuditOutcome.Denied && selection[0].Server == a, "server, time and type isolation");
+    Check((await log.ReadAsync(null, now.AddDays(-90), null, 100, localOnly: true)).Count == 1, "device events filter");
+    string json = AuditService.Anonymize(all);
+    Check(!json.Contains(a.ToString("N")) && !json.Contains(a.ToString()) && !json.Contains(b.ToString())
+        && json.Contains("server-1") && json.Contains("server-2") && json.Contains("device"), "anonymized export");
+    using var db = new SqliteConnection("Data Source=" + path + ";Pooling=False");
+    db.Open();
+    using var command = db.CreateCommand();
+    command.CommandText = "SELECT sqlite_version()";
+    string? version = command.ExecuteScalar()?.ToString();
+    Check(Version.TryParse(version, out var parsed) && parsed >= new Version(3, 50, 3), "updated SQLite " + version);
+    command.CommandText = """
+        WITH RECURSIVE n(x) AS(select 1 union all select x+1 from n where x<10020)
+        INSERT INTO audit(stamp,server,action,outcome) SELECT $t,'',1,1 FROM n;
+        """;
+    command.Parameters.AddWithValue("$t", now.ToUnixTimeMilliseconds());
+    command.ExecuteNonQuery();
+    await log.RecordAsync(new(now, a, AuditAction.SshDisconnect, AuditOutcome.Success));
+    command.CommandText = "SELECT count(*) FROM audit";
+    Check(Convert.ToInt64(command.ExecuteScalar()) == AuditService.MaximumRows, "audit row cap");
+}
+finally { Directory.Delete(directory, true); }

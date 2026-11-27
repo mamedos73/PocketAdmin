@@ -138,6 +138,7 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                     ShowConnectionError("SSH-соединение потеряно.");
                     RefreshSession();
                     await ssh.DisconnectAsync();
+                    await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshDisconnect, AuditOutcome.Failed);
                     await StoreMonitoringAsync(null, false);
                 }
                 catch (Renci.SshNet.Common.SshOperationTimeoutException) when (!token.IsCancellationRequested)

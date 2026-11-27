@@ -22,6 +22,14 @@ public partial class SettingsPage : ContentPage
 #endif
     }
 
+    private async void ImportClicked(object? sender, EventArgs e)
+    {
+        if (model.ImportKeyCommand.CanExecute(null) &&
+            await DisplayAlertAsync("Импорт ключа", "Сохранение нового ключа заменит предыдущий ключ этого профиля и закроет его соединения.",
+                "Выбрать файл", "Отмена"))
+            model.ImportKeyCommand.Execute(null);
+    }
+
     private async void RemoveClicked(object? sender, EventArgs e)
     {
         if (model.RemoveKeyCommand.CanExecute(null) &&

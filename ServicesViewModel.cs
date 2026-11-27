@@ -4,7 +4,7 @@ using Renci.SshNet.Common;
 
 namespace PocketAdmin;
 
-internal sealed class ServicesViewModel(ISystemdService service, string profileName) : INotifyPropertyChanged
+internal sealed class ServicesViewModel(ISystemdService service, string profileName, Guid profileId) : INotifyPropertyChanged
 {
     private IReadOnlyList<SystemdUnit> units = [];
     private IReadOnlyList<SystemdUnit> visibleUnits = [];
@@ -70,7 +70,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
         get => service.ReadOnly;
         set
         {
-            if (!profileActive && !value) return;
+            if ((!profileActive || !AppSecurity.CanInteract) && !value) return;
             if (service.ReadOnly == value) return;
             service.ReadOnly = value;
             Notify();
@@ -138,7 +138,11 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
 
     internal Task ChangeAsync(string name, SystemdAction action, bool confirmed) => RunAsync(async () =>
     {
-        await service.ApplyAsync(name, action, confirmed, CancellationToken.None);
+        var kind = AuditAction.SystemdStart + (int)action;
+        if (!confirmed || !await AuditRuntime.AuthorizeAsync(profileId, kind, "Подтвердите изменение службы Linux"))
+            return;
+        AppSecurity.Demand();
+        await AuditRuntime.TrackAsync(profileId, kind, () => service.ApplyAsync(name, action, confirmed, CancellationToken.None));
         SetStatus("Systemd подтвердил действие.");
         try
         {
@@ -153,7 +157,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
 
     private async Task RunDetailReadAsync(Func<CancellationToken, Task> work)
     {
-        if (busy || !profileActive)
+        if (busy || !profileActive || !AppSecurity.CanInteract)
             return;
         using var source = new CancellationTokenSource();
         pageReads = source;
@@ -163,7 +167,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
 
     private async Task RunAsync(Func<Task> work, CancellationToken token = default)
     {
-        if (busy || !profileActive)
+        if (busy || !profileActive || !AppSecurity.CanInteract)
             return;
         if (!service.IsConnected)
         {

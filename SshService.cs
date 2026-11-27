@@ -89,7 +89,7 @@ public sealed class SshService : ISshService
         }
         catch (SshAuthenticationException)
         {
-            throw new SshUserException("Сервер отклонил SSH-ключ. Проверьте имя пользователя и разрешённый публичный ключ.");
+            throw new SshLoginException("Сервер отклонил SSH-ключ. Проверьте имя пользователя и разрешённый публичный ключ.");
         }
         catch (Exception error) when (error is OperationCanceledException or SshOperationTimeoutException or TimeoutException)
         {
@@ -261,6 +261,7 @@ public sealed class SshService : ISshService
     }
 }
 
-internal sealed class SshUserException(string message) : Exception(message);
+internal class SshUserException(string message) : Exception(message);
+internal sealed class SshLoginException(string message) : SshUserException(message);
 
 internal sealed class SshConnectionLostException : Exception;

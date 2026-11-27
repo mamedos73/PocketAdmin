@@ -8,7 +8,7 @@ internal sealed class ServerWorkspace : IAsyncDisposable
         Ssh = new SshService();
         Dashboard = new DashboardViewModel(Ssh, profile, storage);
         Files = new FilesViewModel(new SftpService(), Dashboard);
-        Services = new ServicesViewModel(new SystemdService(Ssh.OpenCommandSession, () => Ssh.IsConnected), profile.Name);
+        Services = new ServicesViewModel(new SystemdService(Ssh.OpenCommandSession, () => Ssh.IsConnected), profile.Name, profile.Id);
         Dashboard.CloseFileSession = Files.DisconnectAsync;
     }
 
@@ -46,6 +46,18 @@ internal sealed class ServerWorkspace : IAsyncDisposable
     {
         Dashboard.SetForeground(value);
         Services.SetForeground(value);
+    }
+
+    internal void LockInterface()
+    {
+        Dashboard.Passphrase = "";
+        Dashboard.ImportPassphrase = "";
+        Files.Cancel();
+        Services.ReadOnly = true;
+        Services.SetVisible(false);
+#if ANDROID
+        terminal?.CloseForLock();
+#endif
     }
 
     public async ValueTask DisposeAsync()

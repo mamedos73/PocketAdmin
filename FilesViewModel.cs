@@ -70,7 +70,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         await dashboard.ConnectSftpAsync(service, phrase, token);
         await NavigateCoreAsync(service.Home, token);
         SetStatus("SFTP подключён.");
-    });
+    }, Connected ? AuditAction.SftpDisconnect : AuditAction.SftpConnect);
 
     internal Task<bool> NavigateAsync(string target) => RunAsync(token => NavigateCoreAsync(target, token));
     internal Task<bool> RefreshAsync() => NavigateAsync(path);
@@ -80,7 +80,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         await service.CreateDirectoryAsync(RemotePath.Child(path, name), token);
         await NavigateCoreAsync(path, token);
         SetStatus("Каталог создан.");
-    });
+    }, AuditAction.FileCreate);
 
     internal Task<bool> MoveAsync(RemoteEntry entry, string target) => RunAsync(async token =>
     {
@@ -90,19 +90,20 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         await service.MoveAsync(entry, destination, token);
         await NavigateCoreAsync(path, token);
         SetStatus("Объект перемещён.");
-    });
+    }, AuditAction.FileMove);
 
     internal Task<bool> DeleteAsync(RemoteEntry entry) => RunAsync(async token =>
     {
+        await ConfirmChangeAsync( "Подтвердите удаление на сервере", token);
         await service.DeleteAsync(entry, token);
         await NavigateCoreAsync(path, token);
         SetStatus("Объект удалён.");
-    });
+    }, AuditAction.FileDelete);
 
     internal async Task<RemoteText?> GetTextAsync(RemoteEntry entry)
     {
         RemoteText? document = null;
-        await RunAsync(async token => document = await service.ReadTextAsync(entry, token));
+        await RunAsync(async token => document = await service.ReadTextAsync(entry, token), AuditAction.FileRead);
         return document;
     }
 
@@ -111,9 +112,10 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         RemoteText? saved = null;
         await RunAsync(async token =>
         {
+            await ConfirmChangeAsync( "Подтвердите перезапись файла", token);
             saved = await service.SaveTextAsync(original, text, TransferProgress(), token);
             SetStatus("Текст сохранён.");
-        });
+        }, AuditAction.FileSave);
         return saved;
     }
 
@@ -126,21 +128,33 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
             {
                 if (!existing.Regular)
                     throw new SshUserException("По этому имени находится каталог, ссылка или специальный файл.");
-                if (!await confirm(existing))
-                    return;
+                if (!await confirm(existing).WaitAsync(token))
+                    throw new OperationCanceledException();
+                await ConfirmChangeAsync( "Подтвердите перезапись при загрузке", token);
             }
+            AppSecurity.Demand();
             token.ThrowIfCancellationRequested();
             await service.UploadAsync(target, source, length, existing, TransferProgress(), token);
             await NavigateCoreAsync(path, token);
             SetStatus("Файл загружен на Ubuntu.");
-        });
+        }, AuditAction.FileUpload);
 
     internal Task<bool> DownloadAsync(RemoteEntry entry, Stream destination) => RunAsync(async token =>
     {
         await service.DownloadAsync(entry, destination, TransferProgress(), token);
         await destination.FlushAsync(token);
         SetStatus("Файл скачан.");
-    });
+    }, AuditAction.FileDownload);
+
+    private static async Task ConfirmChangeAsync(string title, CancellationToken token)
+    {
+        if (!await AppSecurity.ConfirmAsync(title).WaitAsync(token))
+            throw new AuditDeniedException();
+        AppSecurity.Demand();
+        token.ThrowIfCancellationRequested();
+    }
+
+    private sealed class AuditDeniedException : Exception;
 
     internal void Cancel() => cancellation?.Cancel();
 
@@ -164,7 +178,9 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
             Cancel();
             if (operation is { } running)
                 await running;
+            bool connected = service.HasSession;
             await service.DisconnectAsync();
+            if (connected) await AuditRuntime.RecordAsync(dashboard.ProfileId, AuditAction.SftpDisconnect, AuditOutcome.Success);
             Reset();
             SetStatus("SFTP отключён.");
         }
@@ -177,9 +193,9 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         Notify(nameof(Status));
     }
 
-    private Task<bool> RunAsync(Func<CancellationToken, Task> action)
+    private Task<bool> RunAsync(Func<CancellationToken, Task> action, AuditAction? audit = null)
     {
-        if (Busy || stopping || retired || !profileActive)
+        if (Busy || stopping || retired || !profileActive || !AppSecurity.CanInteract)
             return Task.FromResult(false);
         var source = new CancellationTokenSource();
         cancellation = source;
@@ -187,24 +203,36 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         fraction = 0;
         hasTotal = false;
         NotifyState();
-        operation = RunCoreAsync(action, source);
+        operation = RunCoreAsync(action, source, audit);
         return operation;
     }
 
-    private async Task<bool> RunCoreAsync(Func<CancellationToken, Task> action, CancellationTokenSource source)
+    private async Task<bool> RunCoreAsync(Func<CancellationToken, Task> action, CancellationTokenSource source, AuditAction? audit)
     {
         await Task.Yield();
+        var outcome = AuditOutcome.Failed;
         try
         {
+            AppSecurity.Demand();
+            source.Token.ThrowIfCancellationRequested();
             await action(source.Token);
+            outcome = AuditOutcome.Success;
             return true;
         }
-        catch (OperationCanceledException) when (source.IsCancellationRequested)
+        catch (AuditDeniedException)
         {
+            outcome = AuditOutcome.Denied;
+            SetStatus("Подтверждение не получено.");
+        }
+        catch (OperationCanceledException)
+        {
+            outcome = AuditOutcome.Cancelled;
             SetStatus("Операция отменена.");
         }
         catch (Exception error)
         {
+            if (error is SshAuthenticationException)
+                await AuditRuntime.RecordAsync(dashboard.ProfileId, AuditAction.Authentication, AuditOutcome.Failed);
             // Тексты исключений сервера и секреты не выводим.
             SetStatus(error switch
             {
@@ -224,6 +252,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         }
         finally
         {
+            if (audit is AuditAction kind) await AuditRuntime.RecordAsync(dashboard.ProfileId, kind, outcome);
             cancellation = null;
             operation = null;
             source.Dispose();

@@ -29,6 +29,12 @@ public partial class ServersPage : ContentPage
         await model.SelectAsync(card.Profile);
     }
 
+    private async void SecurityClicked(object? sender, EventArgs e)
+    {
+        if (AppSecurity.CanInteract && Navigation.ModalStack.Count == 0)
+            await Navigation.PushModalAsync(new SecurityPage(model.Security()));
+    }
+
     private async void AddClicked(object? sender, EventArgs e) =>
         await EditAsync(new ServerProfile(Guid.NewGuid(), "", "", 22, "", "", false));
 
