@@ -5,6 +5,7 @@ public partial class AppShell : Shell
     private readonly ConnectionManager<ServerWorkspace> connections;
     private ServerWorkspace? current;
     private bool foreground = true;
+    private bool initialized;
 
     public AppShell()
     {
@@ -12,25 +13,40 @@ public partial class AppShell : Shell
         var storage = new ServerProfileService(new MauiProfileStorage());
         connections = new ConnectionManager<ServerWorkspace>(profile => new ServerWorkspace(profile, storage));
         var servers = new ServersViewModel(storage, connections, BindWorkspace, () => foreground);
-        ServersTab.Content = new ServersPage(servers);
-        BindWorkspace(null);
+        ServersTab.ContentTemplate = new DataTemplate(() => new ServersPage(servers));
         servers.RestoreSelection();
+        if (!initialized)
+            BindWorkspace(null);
     }
 
     private void BindWorkspace(ServerWorkspace? workspace)
     {
-        if (workspace == current && OverviewTab.Content is not null)
+        if (initialized && workspace == current)
             return;
         current?.Deactivate();
         current = workspace;
-        OverviewTab.Content = workspace is null ? Placeholder() : new MainPage(workspace.Dashboard);
-        FilesTab.Content = workspace is null ? Placeholder() : new FilesPage(workspace.Files);
-        ServicesTab.Content = workspace is null ? Placeholder() : new ServicesPage(workspace.Services);
+        workspace?.Activate();
+        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard));
+        SetTab(FilesTab, () => workspace is null ? Placeholder() : new FilesPage(workspace.Files));
+        SetTab(ServicesTab, () => workspace is null ? Placeholder() : new ServicesPage(workspace.Services));
 #if ANDROID
-        TerminalTab.Content = workspace is null ? Placeholder() : workspace.NewTerminal();
+        SetTab(TerminalTab, () => workspace is null ? Placeholder() : workspace.NewTerminal());
 #else
-        TerminalTab.Content = Placeholder("Терминал доступен на Android.");
+        SetTab(TerminalTab, () => Placeholder("Терминал доступен на Android."));
 #endif
+        initialized = true;
+    }
+
+    private void SetTab(ShellContent tab, Func<Page> create)
+    {
+        // При запуске Shell поднимает вкладки лениво. После смены профиля заменяем их кэшированные страницы.
+        if (!initialized)
+        {
+            tab.ContentTemplate = new DataTemplate(() => create());
+            return;
+        }
+        tab.ContentTemplate = null;
+        tab.Content = create();
     }
 
     private static ContentPage Placeholder(string text = "Выберите профиль на вкладке «Серверы».") => new()

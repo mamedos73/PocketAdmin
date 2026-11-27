@@ -24,14 +24,22 @@ internal sealed class ServerWorkspace : IAsyncDisposable
 
     internal void Deactivate()
     {
-        Dashboard.ClearCredentials();
-        Services.CloseDetails();
+        Dashboard.SetProfileActive(false);
+        Files.SetProfileActive(false);
+        Services.SetProfileActive(false);
         Services.SetVisible(false);
 #if ANDROID
         // WebView и PTY относятся к своему профилю. При смене экрана закрываем только PTY.
         terminal?.Shutdown();
         terminal = null;
 #endif
+    }
+
+    internal void Activate()
+    {
+        Dashboard.SetProfileActive(true);
+        Files.SetProfileActive(true);
+        Services.SetProfileActive(true);
     }
 
     internal void SetForeground(bool value)

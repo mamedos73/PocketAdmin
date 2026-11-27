@@ -3,7 +3,11 @@
        Shell.TabBarBackgroundColor="#141D2B" Shell.TabBarForegroundColor="#6EE7D2"
        Shell.TabBarTitleColor="#6EE7D2" Shell.TabBarUnselectedColor="#B1BDD0">
     <TabBar>
-        <ShellContent x:Name="OverviewTab" Title="Обзор" Route="overview" />
+        <ShellContent x:Name="OverviewTab" Title="Обзор" Route="overview">
+            <ShellContent.ContentTemplate>
+                <DataTemplate><ContentPage /></DataTemplate>
+            </ShellContent.ContentTemplate>
+        </ShellContent>
         <ShellContent x:Name="TerminalTab" Title="Терминал" Route="terminal" />
         <ShellContent x:Name="FilesTab" Title="Файлы" Route="files" />
         <ShellContent x:Name="ServicesTab" Title="Службы" Route="services" />

@@ -13,6 +13,7 @@ public sealed partial class DashboardViewModel
     private readonly ServerProfile profile;
     private readonly IServerProfileService profiles;
     private bool retired;
+    private bool profileActive;
     private Task? pending;
     public string ProfileName => profile.Name;
     internal bool Connected => ssh.IsConnected;
@@ -67,7 +68,11 @@ public sealed partial class DashboardViewModel
         RefreshMetricsCommand = new Command(RequestRefresh, CanRefreshMetrics);
         ToggleConnectionLogCommand = new Command(ToggleConnectionLog);
 
-        ToggleConnectionCommand = new Command(async () => await RunAsync(ToggleConnectionAsync, ShowConnectionError), () => !isBusy);
+        ToggleConnectionCommand = new Command(async () =>
+        {
+            if (profileActive)
+                await RunAsync(ToggleConnectionAsync, ShowConnectionError);
+        }, () => !isBusy && profileActive && !retired);
         ImportKeyCommand = new Command(async () => await RunAsync(ImportKeyAsync, SetSettingsStatus), () => !isBusy);
         RemoveKeyCommand = new Command(async () => await RunAsync(RemoveKeyAsync, SetSettingsStatus), () => !isBusy);
     }
@@ -298,6 +303,14 @@ public sealed partial class DashboardViewModel
     {
         Passphrase = "";
         ImportPassphrase = "";
+    }
+
+    internal void SetProfileActive(bool value)
+    {
+        profileActive = value;
+        if (!value)
+            ClearCredentials();
+        ToggleConnectionCommand.ChangeCanExecute();
     }
 
     internal async Task RetireAsync()

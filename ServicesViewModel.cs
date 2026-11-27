@@ -14,6 +14,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
     private bool autoRefresh = true;
     private bool busy;
     private bool visible;
+    private bool profileActive;
     private bool foreground = true;
     private CancellationTokenSource? polling;
     private CancellationTokenSource? pageReads;
@@ -30,7 +31,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
     public string Status => status;
     public SystemdDetails? Details => details;
     public string Journal => journal;
-    public bool CanChange => !busy && !ReadOnly && service.IsConnected && details is { ProtectedReason: null };
+    public bool CanChange => profileActive && !busy && !ReadOnly && service.IsConnected && details is { ProtectedReason: null };
     public string? Protection => details?.ProtectedReason;
     public bool HasProtection => Protection is not null;
 
@@ -69,6 +70,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
         get => service.ReadOnly;
         set
         {
+            if (!profileActive && !value) return;
             if (service.ReadOnly == value) return;
             service.ReadOnly = value;
             Notify();
@@ -80,6 +82,14 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
     {
         visible = value;
         UpdatePolling();
+    }
+
+    internal void SetProfileActive(bool value)
+    {
+        profileActive = value;
+        if (!value)
+            CloseDetails();
+        Notify(nameof(CanChange));
     }
 
     internal void SetForeground(bool value)
@@ -143,7 +153,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
 
     private async Task RunDetailReadAsync(Func<CancellationToken, Task> work)
     {
-        if (busy)
+        if (busy || !profileActive)
             return;
         using var source = new CancellationTokenSource();
         pageReads = source;
@@ -153,7 +163,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
 
     private async Task RunAsync(Func<Task> work, CancellationToken token = default)
     {
-        if (busy)
+        if (busy || !profileActive)
             return;
         if (!service.IsConnected)
         {
@@ -193,7 +203,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
             polling = null;
             previous.Cancel();
         }
-        if (!visible || !foreground)
+        if (!visible || !foreground || !profileActive)
             return;
         var source = new CancellationTokenSource();
         polling = source;
