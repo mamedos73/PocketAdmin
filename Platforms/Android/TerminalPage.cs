@@ -93,7 +93,7 @@ internal sealed class TerminalPage : ContentPage
         content.Add(header);
         // Верхняя панель остаётся доступной при открытой экранной клавиатуре.
         content.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = keys }, 0, 1);
-        var host = new Microsoft.Maui.Controls.WebView();
+        var host = new TerminalWebView();
         host.HandlerChanged += (_, _) =>
         {
             if (host.Handler?.PlatformView is not NativeWebView native || browser is not null)
