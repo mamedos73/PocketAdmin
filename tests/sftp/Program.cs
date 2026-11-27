@@ -8,6 +8,12 @@ Check(RemotePath.Resolve("/home/admin", "/../../tmp") == "/tmp", "Linux root bou
 Check(LinuxPermissions.Format(493, SftpEntryKind.Directory) == "drwxr-xr-x", "directory mode");
 Check(LinuxPermissions.Format(420, SftpEntryKind.File) == "-rw-r--r--", "file mode");
 Check(LinuxPermissions.Format(2541, SftpEntryKind.File) == "-rwsr-xr-x", "setuid mode");
+Check(SystemdService.ValidUnit(@"podman@some\x2dname.service"), "systemd escaped instance name");
+foreach (string bad in new[] { "-x.service", "x.service; id", "$(id).service", "a\nb.service", "a/b.service", "x.socket", "x*.service" })
+    Check(!SystemdService.ValidUnit(bad), "reject unsafe unit name");
+foreach (string protectedName in new[] { "ssh.service", "sshd@worker.service", "tailscaled.service",
+    "NetworkManager.service", "systemd-networkd-wait-online.service", "ufw.service", @"s\x73h.service" })
+    Check(SystemdService.IsProtected(protectedName), "critical unit recognition");
 foreach (TextEncodingKind kind in Enum.GetValues<TextEncodingKind>())
     Check(RemoteTextFormat.Decode(RemoteTextFormat.Encode("Привет\r\n🙂\n", kind)) == ("Привет\r\n🙂\n", kind),
         "text encoding and line ending round-trip");
@@ -140,11 +146,52 @@ try
     Check(echo.SequenceEqual(marker), "PTY remained responsive");
     Check(sftp.HasSession, "SFTP reconnected using the in-memory key");
 
+    var systemd = new SystemdService(ssh.OpenCommandSession, () => ssh.IsConnected);
+    const string testUnit = "pocketadmin-fixture.service";
+    var snapshot = await systemd.ListAsync(token);
+    Check(snapshot.Single(x => x.Name == testUnit) is
+        { ActiveState: "inactive", SubState: "dead", LoadState: "loaded", UnitFileState: "disabled" }, "systemd state fields");
+    Check(snapshot.Any(x => x.Name == "installed-only.service" && x.UnitFileState == "static"), "unloaded units are listed");
+    await Refused(() => systemd.ApplyAsync(testUnit, SystemdAction.Start, true, token), "default read-only mode");
+    systemd.ReadOnly = false;
+    await Refused(() => systemd.ApplyAsync(testUnit, SystemdAction.Start, false, token), "confirmation required");
+    await Refused(() => systemd.ApplyAsync("ssh.service", SystemdAction.Stop, true, token), "blocked SSH");
+    await Refused(() => systemd.ApplyAsync("tailscaled.service", SystemdAction.Restart, true, token), "blocked Tailscale");
+    await Refused(() => systemd.ApplyAsync("remote-access.service", SystemdAction.Stop, true, token), "blocked critical alias");
+    await Refused(() => systemd.ApplyAsync("linked.service", SystemdAction.Stop, true, token), "blocked critical dependency");
+    await Refused(() => systemd.ApplyAsync("install-links.service", SystemdAction.Enable, true, token), "blocked linked install directives");
+    await Refused(() => systemd.ApplyAsync("unauthorized.service", SystemdAction.Start, true, token), "denied polkit authorization");
+    await Refused(() => systemd.ApplyAsync("x.service; id", SystemdAction.Start, true, token), "unsafe action name");
+    await Refused(() => systemd.ReadJournalAsync("x.service' --unit '*", token), "unsafe journal name");
+
+    await systemd.ApplyAsync(testUnit, SystemdAction.Start, true, token);
+    var running = await systemd.ReadDetailsAsync(testUnit, token);
+    Check(running.Unit.ActiveState == "active" && running.Pid == 735 &&
+        running.CpuNanoseconds == 850000 && running.MemoryBytes == 4096 && running.Tasks == 1 &&
+        running.Started?.Contains("2026") == true, "unit PID, start time and resource details");
+    await systemd.ApplyAsync(testUnit, SystemdAction.Restart, true, token);
+    await systemd.ApplyAsync(testUnit, SystemdAction.Enable, true, token);
+    Check((await systemd.ReadDetailsAsync(testUnit, token)).Unit.UnitFileState == "enabled", "enabled on isolated fixture");
+    await systemd.ApplyAsync(testUnit, SystemdAction.Disable, true, token);
+    await systemd.ApplyAsync(testUnit, SystemdAction.Stop, true, token);
+    Check((await systemd.ReadDetailsAsync(testUnit, token)).Unit is
+        { ActiveState: "inactive", UnitFileState: "disabled" }, "returned fixture to original state");
+    Check((await systemd.ReadJournalAsync(testUnit, token)).Contains("fixture journal"), "journal query and output");
+    Check((await systemd.ReadJournalAsync("bulk-journal.service", token)).EndsWith("[Вывод ограничен приложением]"),
+        "bounded journal");
+    try
+    {
+        await ssh.OpenCommandSession().ExecuteAsync("pocketadmin-fixture-timeout", TimeSpan.FromMilliseconds(250), 1024, token);
+        throw new Exception("Slow command completed without a timeout.");
+    }
+    catch (SshOperationTimeoutException) { }
+    Check((await ssh.ReadTelemetryAsync(token)).Cpu is not null && sftp.IsConnected, "telemetry and SFTP after systemd requests");
+
     await sftp.DeleteAsync(moved!, token);
     await sftp.DeleteAsync((await sftp.FindAsync(folder, token))!, token);
     await sftp.DeleteAsync((await sftp.FindAsync(hiddenPath, token))!, token);
     Check((await sftp.ListAsync(root, token)).Count == 0, "cleaned only the isolated fixture");
-    Console.WriteLine("SFTP, telemetry and PTY integration checks passed.");
+    Console.WriteLine("SFTP, telemetry, PTY and isolated systemd integration checks passed.");
 }
 finally
 {
@@ -157,6 +204,16 @@ static void Check(bool value, string name)
 {
     if (!value)
         throw new Exception("Failed: " + name);
+}
+
+static async Task Refused(Func<Task> operation, string name)
+{
+    try
+    {
+        await operation();
+        throw new Exception("Failed protection: " + name);
+    }
+    catch (SshUserException) { }
 }
 
 sealed class RecordedProgress : IProgress<SftpTransfer>

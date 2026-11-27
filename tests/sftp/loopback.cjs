@@ -27,6 +27,54 @@ let opened = 0;
 let concurrent = false;
 let activePty = 0;
 let activeSftp = 0;
+let active = false;
+let enabled = false;
+const actions = [];
+const testUnit = "pocketadmin-fixture.service";
+
+// Изолированный SSH-стенд имитирует ответы systemd. Ни одна команда не передаётся оболочке хоста.
+function systemdResponse(command) {
+    const selected = command.match(/ -- '([a-z-]+\.service)'$/)?.[1];
+    const installed = enabled ? 'enabled' : 'disabled';
+    if (command.includes('list-unit-files'))
+        return [0, `${testUnit} ${installed} enabled\ninstalled-only.service static -\nssh.service enabled enabled\n`];
+    if (command.includes('list-units'))
+        return [0, `\u25cf ${testUnit} loaded ${active ? 'active running' : 'inactive dead'} PocketAdmin isolated fixture\n`];
+    if (command.includes(' show --property=')) {
+        const named = selected === 'remote-access.service' ? 'ssh.service' : selected;
+        return [0, [
+            'Id=' + named, 'Names=' + named, 'Description=PocketAdmin isolated fixture', 'LoadState=loaded',
+            'ActiveState=' + (active ? 'active' : 'inactive'), 'SubState=' + (active ? 'running' : 'dead'),
+            'UnitFileState=' + installed, 'MainPID=' + (active ? '735' : '0'),
+            'ExecMainStartTimestamp=' + (active ? 'Fri 2026-11-27 10:20:01 UTC' : ''),
+            'CPUUsageNSec=850000', 'MemoryCurrent=4096', 'TasksCurrent=1', 'CanStart=yes', 'CanStop=yes',
+            'FragmentPath=/etc/systemd/system/' + named,
+            'ConsistsOf=' + (selected === 'linked.service' ? 'tailscaled.service' : '')
+        ].join('\n') + '\n'];
+    }
+    if (command.includes(' cat -- '))
+        return [0, '[Install]\nWantedBy=multi-user.target\n' +
+            (selected === 'install-links.service' ? 'Also=ssh.service\n' : '')];
+    if (command.includes('pkcheck --action-id')) {
+        assert.match(command, /--process "\$\$,\$\{20\},\$uid"/);
+        assert.match(command, /--detail unit '[a-z-]+\.service' --detail verb '(start|stop|restart|enable|disable)'$/);
+        if (command.includes("'unauthorized.service'")) return [1, ''];
+        assert.ok(command.includes(`'${testUnit}'`));
+        return [0, ''];
+    }
+    if (command.includes('journalctl --system'))
+        return [0, command.includes("'bulk-journal.service'") ? 'fixture\n'.repeat(34000) : '2026-11-27T10:20:01+00:00 fixture journal\n'];
+    const operation = command.match(/ (start|stop|restart|enable|disable) -- '([a-z-]+\.service)'$/);
+    if (operation) {
+        assert.equal(operation[2], testUnit, 'Only the isolated service can reach a changing request');
+        actions.push(operation[1]);
+        if (operation[1] === 'start' || operation[1] === 'restart') active = true;
+        if (operation[1] === 'stop') active = false;
+        if (operation[1] === 'enable' || operation[1] === 'disable') enabled = operation[1] === 'enable';
+        return [0, ''];
+    }
+    return null;
+}
 
 const server = new Server({ hostKeys: [hostKey] }, client => {
     clients.add(client);
@@ -57,6 +105,15 @@ const server = new Server({ hostKeys: [hostKey] }, client => {
         });
         session.on('exec', (open, _, info) => {
             const channel = open();
+            if (info.command === 'pocketadmin-fixture-timeout') return;
+            if (info.command.startsWith('export LC_ALL=C SYSTEMD_COLORS=0 SYSTEMD_PAGER=cat; ')) {
+                const program = systemdResponse(info.command);
+                assert.ok(program, 'Unexpected command reached the isolated systemd fixture');
+                channel.write(program[1]);
+                channel.exit(program[0]);
+                channel.end();
+                return;
+            }
             const bootstrap = { hostname: 'fixture', 'uname -r': 'fixture', 'cat /proc/uptime': '100 1' };
             if (!(info.command in bootstrap) && activePty > 0 && activeSftp > 0) concurrent = true;
             channel.write(bootstrap[info.command] ?? '@stat\ncpu 3 0 4 80 6 0 0 0\n');
@@ -108,6 +165,7 @@ server.listen(0, '127.0.0.1', () => {
             assert.equal(authenticated, 3);
             assert.equal(opened, 2);
             assert.equal(concurrent, true);
+            assert.deepEqual(actions, ['start', 'restart', 'enable', 'disable', 'stop']);
         });
     });
 });

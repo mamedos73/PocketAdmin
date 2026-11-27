@@ -40,6 +40,7 @@
                 </DataTemplate>
             </ShellContent.ContentTemplate>
         </ShellContent>
+        <ShellContent x:Name="ServicesTab" Title="Службы" Route="services" />
         <ShellContent x:Name="SettingsTab" Title="Настройки" Route="settings" />
     </TabBar>
 </Shell>

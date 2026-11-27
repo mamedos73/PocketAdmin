@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net.Sockets;
+using System.Text;
 using Renci.SshNet;
 using Renci.SshNet.Common;
 using Renci.SshNet.Messages.Transport;
@@ -168,6 +169,56 @@ public sealed class SshService : ISshService
         var stream = connection.CreateShellStream("xterm-256color", columns, rows, 0, 0, 32768);
         return new SshTerminalChannel(stream, () => ReferenceEquals(client, connection) && connection.IsConnected);
     });
+
+    internal IRemoteCommandSession OpenCommandSession()
+    {
+        var connection = client;
+        if (connection?.IsConnected != true)
+            throw new SshConnectionLostException();
+        return new CommandSession(connection, () => ReferenceEquals(client, connection));
+    }
+
+    private sealed class CommandSession(SshClient connection, Func<bool> isCurrent) : IRemoteCommandSession
+    {
+        public Task<RemoteCommandResult> ExecuteAsync(string text, TimeSpan timeout, int outputLimit, CancellationToken token) =>
+            Task.Run(async () =>
+            {
+                if (!isCurrent() || !connection.IsConnected)
+                    throw new SshConnectionLostException();
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+                deadline.CancelAfter(timeout + TimeSpan.FromSeconds(2));
+                using var command = connection.CreateCommand(text);
+                command.CommandTimeout = timeout;
+                var execution = command.ExecuteAsync(deadline.Token);
+                // Читаем оба потока сразу, чтобы объём вывода не рос в памяти SSH.NET.
+                var output = ReadBoundedAsync(command.OutputStream, outputLimit, deadline.Token);
+                var errors = ReadBoundedAsync(command.ExtendedOutputStream, 8192, deadline.Token);
+                try
+                {
+                    await Task.WhenAll(execution, output, errors).ConfigureAwait(false);
+                    return new RemoteCommandResult(command.ExitStatus, output.Result.Text, errors.Result.Text, output.Result.Truncated);
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    throw new SshOperationTimeoutException("Remote operation timed out.");
+                }
+            }, token);
+
+        private static async Task<(string Text, bool Truncated)> ReadBoundedAsync(Stream stream, int limit, CancellationToken token)
+        {
+            using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
+            var builder = new StringBuilder(Math.Min(limit, 8192));
+            char[] buffer = new char[4096];
+            bool truncated = false;
+            while (await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false) is > 0 and var count)
+            {
+                int available = Math.Min(count, limit - builder.Length);
+                builder.Append(buffer, 0, available);
+                truncated |= available != count;
+            }
+            return (builder.ToString(), truncated);
+        }
+    }
 
     public async Task DisconnectAsync()
     {
