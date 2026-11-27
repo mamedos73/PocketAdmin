@@ -11,6 +11,8 @@ internal sealed class TerminalPage : ContentPage
     private readonly TerminalViewModel model;
     private readonly Label status = new() { TextColor = Color.FromArgb("#B1BDD0"), VerticalTextAlignment = TextAlignment.Center };
     private readonly Button toggle = new();
+    private Button? controlButton;
+    private Button? altButton;
     private NativeWebView? browser;
     private bool ready;
     private uint columns = 80;
@@ -44,6 +46,7 @@ internal sealed class TerminalPage : ContentPage
         foreach (var (label, key) in new (string, string)[]
         {
             ("ESC", "Escape"), ("TAB", "Tab"), ("CTRL", "Control"), ("ALT", "Alt"),
+            ("Ctrl+X", "CtrlX"),
             ("←", "ArrowLeft"), ("↑", "ArrowUp"), ("↓", "ArrowDown"), ("→", "ArrowRight"),
             ("HOME", "Home"), ("END", "End"), ("PgUp", "PageUp"), ("PgDn", "PageDown"),
             ("^C", "CtrlC"), ("^D", "CtrlD"), ("^Z", "CtrlZ"), ("^L", "CtrlL"),
@@ -52,25 +55,44 @@ internal sealed class TerminalPage : ContentPage
         })
         {
             var button = new Button { Text = label, FontSize = 12, Padding = new Thickness(8, 2) };
+            // Нажатие панели не должно уводить фокус с поля ввода WebView.
+            button.HandlerChanged += (_, _) =>
+            {
+                if (button.Handler?.PlatformView is Android.Views.View view)
+                {
+                    view.Focusable = false;
+                    view.FocusableInTouchMode = false;
+                }
+            };
+            if (key == "Control")
+                controlButton = button;
+            if (key == "Alt")
+                altButton = button;
             button.Clicked += async (_, _) =>
             {
                 if (key == "Paste")
                 {
                     string? value = await Clipboard.Default.GetTextAsync();
                     if (value is not null && model.IsOpen)
+                    {
+                        browser?.RequestFocus();
                         Evaluate($"terminalUi.paste({JsonSerializer.Serialize(value)})");
+                    }
                 }
                 else
-                    Evaluate($"terminalUi.key({JsonSerializer.Serialize(key)})");
+                    PressKey(key);
             };
             keys.Add(button);
         }
+        UpdateModifiers(false, false);
 
         var content = new Grid();
         content.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        content.RowDefinitions.Add(new RowDefinition(GridLength.Star));
         content.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        content.RowDefinitions.Add(new RowDefinition(GridLength.Star));
         content.Add(header);
+        // Верхняя панель остаётся доступной при открытой экранной клавиатуре.
+        content.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = keys }, 0, 1);
         var host = new Microsoft.Maui.Controls.WebView();
         host.HandlerChanged += (_, _) =>
         {
@@ -89,8 +111,7 @@ internal sealed class TerminalPage : ContentPage
             browser = native;
             native.LoadUrl(TerminalUrl);
         };
-        content.Add(host, 0, 1);
-        content.Add(new ScrollView { Orientation = ScrollOrientation.Horizontal, Content = keys }, 0, 2);
+        content.Add(host, 0, 2);
         Content = content;
     }
 
@@ -133,12 +154,56 @@ internal sealed class TerminalPage : ContentPage
         status.Text = model.Status;
         toggle.Text = model.IsOpen ? "Закрыть" : "Открыть";
         toggle.IsEnabled = ready;
+        if (!model.IsOpen)
+            UpdateModifiers(false, false);
     }
 
     private void Evaluate(string javascript)
     {
         if (ready)
             browser?.EvaluateJavascript(javascript, null);
+    }
+
+    private void PressKey(string key)
+    {
+        if (!ready || browser is not { } view)
+            return;
+        if (key is "SelectAll" or "Copy" or "Bottom")
+        {
+            Evaluate($"terminalUi.key({JsonSerializer.Serialize(key)})");
+            return;
+        }
+        if (!model.IsOpen)
+            return;
+
+        view.RequestFocus();
+        Evaluate($"terminalUi.key({JsonSerializer.Serialize(key)})");
+        if (key is "Control" or "Alt")
+        {
+            // Samsung Keyboard должна видеть активное окно после фокусировки textarea.
+            view.PostDelayed(() =>
+            {
+                if (model.IsOpen && view.HasWindowFocus && view.HasFocus &&
+                    view.Context?.GetSystemService(Android.Content.Context.InputMethodService) is
+                        Android.Views.InputMethods.InputMethodManager keyboard)
+                    keyboard.ShowSoftInput(view, Android.Views.InputMethods.ShowFlags.Implicit);
+            }, 120);
+        }
+    }
+
+    private void UpdateModifiers(bool control, bool alt)
+    {
+        SetModifier(controlButton, "CTRL", control);
+        SetModifier(altButton, "ALT", alt);
+    }
+
+    private static void SetModifier(Button? button, string name, bool active)
+    {
+        if (button is null)
+            return;
+        button.BackgroundColor = Color.FromArgb(active ? "#6EE7D2" : "#29374B");
+        button.TextColor = Color.FromArgb(active ? "#0A2524" : "#E5EEF9");
+        SemanticProperties.SetDescription(button, active ? $"{name}, включён" : $"{name}, выключен");
     }
 
     private sealed class LocalClient : WebViewClient
@@ -161,11 +226,18 @@ internal sealed class TerminalPage : ContentPage
             page.model.Resize(page.columns, page.rows);
         });
 
-        [JavascriptInterface, Export("input")]
-        public void Input(string value) => MainThread.BeginInvokeOnMainThread(() =>
+        [JavascriptInterface, Export("inputBytes")]
+        public void InputBytes(string value) => MainThread.BeginInvokeOnMainThread(() =>
         {
-            if (page.ready && value.Length <= 262144)
-                page.model.Send(System.Text.Encoding.UTF8.GetBytes(value));
+            if (page.ready && TerminalInput.Decode(value) is { } bytes)
+                page.model.Send(bytes);
+        });
+
+        [JavascriptInterface, Export("modifiers")]
+        public void Modifiers(bool control, bool alt) => MainThread.BeginInvokeOnMainThread(() =>
+        {
+            if (page.ready)
+                page.UpdateModifiers(control, alt);
         });
 
         [JavascriptInterface, Export("rendered")]

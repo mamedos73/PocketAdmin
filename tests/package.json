@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "node --test terminal.test.cjs"
+  },
+  "devDependencies": {
+    "@xterm/headless": "6.0.0"
+  }
+}
