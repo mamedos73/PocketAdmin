@@ -1,0 +1,106 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+const { Server, utils } = require('ssh2');
+
+const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'pocketadmin-sftp-'));
+const directory = path.join(temporary, 'files');
+fs.mkdirSync(directory);
+const key = path.join(temporary, 'fixture');
+const sshKeygen = spawnSync('ssh-keygen', ['-t', 'ed25519', '-N', '', '-f', key]);
+assert.equal(sshKeygen.status, 0);
+const hostKey = fs.readFileSync(key);
+const pub = utils.parseKey(fs.readFileSync(key + '.pub'));
+const fingerprint = 'SHA256:' + crypto.createHash('sha256').update(pub.getPublicSSH()).digest('base64').replace(/=+$/, '');
+const sftpServer = process.env.POCKETADMIN_TEST_SFTP_SERVER ??
+    (process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'OpenSSH', 'sftp-server.exe') :
+        '/usr/lib/openssh/sftp-server');
+const homeSuffix = path.basename(temporary) + '/files';
+const clients = new Set();
+const children = new Set();
+let authenticated = 0;
+let opened = 0;
+let concurrent = false;
+let activePty = 0;
+let activeSftp = 0;
+
+const server = new Server({ hostKeys: [hostKey] }, client => {
+    clients.add(client);
+    client.on('error', () => {});
+    client.on('close', () => clients.delete(client));
+    client.on('authentication', context => {
+        if (context.username !== 'fixture' || context.method !== 'publickey' ||
+            !context.key.data.equals(pub.getPublicSSH())) return context.reject(['publickey']);
+        if (context.signature) {
+            if (pub.verify(context.blob, context.signature, context.hashAlgo) !== true)
+                return context.reject(['publickey']);
+            authenticated++;
+        }
+        context.accept();
+    });
+    client.on('ready', () => client.on('session', accept => {
+        const session = accept();
+        session.on('pty', open => open());
+        session.on('shell', open => {
+            activePty++;
+            const channel = open();
+            channel.on('error', () => {});
+            channel.on('close', () => activePty--);
+            channel.on('data', bytes => channel.write(bytes));
+        });
+        session.on('exec', (open, _, info) => {
+            const channel = open();
+            const bootstrap = { hostname: 'fixture', 'uname -r': 'fixture', 'cat /proc/uptime': '100 1' };
+            if (!(info.command in bootstrap) && activePty > 0 && activeSftp > 0) concurrent = true;
+            channel.write(bootstrap[info.command] ?? '@stat\ncpu 3 0 4 80 6 0 0 0\n');
+            channel.exit(0);
+            channel.end();
+        });
+        session.on('subsystem', (open, reject, request) => {
+            if (request.name !== 'sftp') return reject();
+            const process = spawn(sftpServer, ['-d', directory], { cwd: directory });
+            const channel = open();
+            children.add(process);
+            activeSftp++;
+            opened++;
+            channel.on('error', () => {});
+            process.stdin.on('error', () => {});
+            process.stderr.on('data', () => {});
+            process.on('error', () => channel.close());
+            channel.on('close', () => process.kill());
+            process.on('close', () => {
+                children.delete(process);
+                activeSftp--;
+                channel.end();
+            });
+            channel.pipe(process.stdin);
+            process.stdout.pipe(channel);
+        });
+    }));
+});
+
+server.listen(0, '127.0.0.1', () => {
+    const child = spawn('dotnet', [path.join(__dirname, 'bin', 'Debug', 'net11.0', 'SftpChecks.dll'),
+        String(server.address().port), fingerprint, key, homeSuffix], { stdio: 'inherit' });
+    const timeout = setTimeout(() => child.kill(), 50000);
+    child.on('close', code => {
+        clearTimeout(timeout);
+        for (const client of clients) client.destroy();
+        for (const serverProcess of children) serverProcess.kill();
+        server.close(() => {
+            // Remove only a directory this process created under the system temporary directory.
+            const resolved = fs.realpathSync(temporary);
+            const parent = fs.realpathSync(os.tmpdir());
+            assert.equal(path.dirname(resolved), parent);
+            assert.ok(path.basename(resolved).startsWith('pocketadmin-sftp-'));
+            fs.rmSync(resolved, { recursive: true, force: true, maxRetries: 3 });
+            assert.equal(code, 0);
+            assert.equal(authenticated, 2);
+            assert.equal(opened, 1);
+            assert.equal(concurrent, true);
+        });
+    });
+});

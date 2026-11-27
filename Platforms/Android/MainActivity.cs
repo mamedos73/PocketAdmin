@@ -9,7 +9,28 @@ namespace PocketAdmin;
 public class MainActivity : MauiAppCompatActivity
 {
     private const int KeyPickerRequest = 4201;
+    private const int TransferPickerRequest = 4202;
     private TaskCompletionSource<Stream?>? keyPicker;
+    private TaskCompletionSource<Android.Net.Uri?>? transferPicker;
+
+    internal async Task<Android.Net.Uri?> ChooseTransferDocumentAsync(string? downloadName)
+    {
+        if (transferPicker is not null)
+            return null;
+        var completion = new TaskCompletionSource<Android.Net.Uri?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        transferPicker = completion;
+        try
+        {
+            using var intent = new Intent(downloadName is null ? Intent.ActionOpenDocument : Intent.ActionCreateDocument);
+            intent.AddCategory(Intent.CategoryOpenable);
+            intent.SetType(downloadName is null ? "*/*" : "application/octet-stream");
+            if (downloadName is not null)
+                intent.PutExtra(Intent.ExtraTitle, downloadName);
+            StartActivityForResult(intent, TransferPickerRequest);
+            return await completion.Task;
+        }
+        finally { transferPicker = null; }
+    }
 
     internal async Task<Stream?> OpenPrivateKeyAsync()
     {
@@ -32,6 +53,11 @@ public class MainActivity : MauiAppCompatActivity
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode == TransferPickerRequest)
+        {
+            transferPicker?.TrySetResult(resultCode == Result.Ok ? data?.Data : null);
+            return;
+        }
         if (requestCode != KeyPickerRequest || keyPicker is not { } completion)
             return;
 
@@ -56,6 +82,7 @@ public class MainActivity : MauiAppCompatActivity
     protected override void OnDestroy()
     {
         keyPicker?.TrySetResult(null);
+        transferPicker?.TrySetResult(null);
         base.OnDestroy();
     }
 }

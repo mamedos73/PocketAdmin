@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:PocketAdmin"
+             x:Class="PocketAdmin.FilesPage" x:DataType="local:FilesViewModel"
+             SafeAreaEdges="All" BackgroundColor="#0C121C">
+    <Grid Padding="14,8" RowSpacing="6" RowDefinitions="Auto,Auto,Auto,*,Auto">
+        <VerticalStackLayout Spacing="5">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <Label Text="Файлы SFTP" Style="{StaticResource DashboardHeading}"
+                       VerticalTextAlignment="Center" />
+                <Button Grid.Column="1" Text="{Binding ConnectionAction}" IsEnabled="{Binding Idle}"
+                        Clicked="ConnectionClicked" />
+            </Grid>
+            <Entry x:Name="Secret" IsVisible="{Binding Disconnected}" IsPassword="True"
+                   IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+                   Placeholder="Парольная фраза ключа (если есть)" />
+            <Label Text="{Binding Path}" IsVisible="{Binding Connected}" LineBreakMode="MiddleTruncation"
+                   FontFamily="monospace" TextColor="#6EE7D2" MaxLines="1" />
+        </VerticalStackLayout>
+
+        <ScrollView Grid.Row="1" Orientation="Horizontal" IsVisible="{Binding Connected}">
+            <HorizontalStackLayout Spacing="6">
+                <Button Text="Вверх" IsEnabled="{Binding CanGoUp}" Clicked="UpClicked"/>
+                <Button Text="Путь" IsEnabled="{Binding CanBrowse}" Clicked="PathClicked"/>
+                <Button Text="Загрузить" IsEnabled="{Binding CanBrowse}" Clicked="UploadClicked"/>
+                <Button Text="Папка" IsEnabled="{Binding CanBrowse}" Clicked="CreateClicked"/>
+                <Button Text="Обновить" IsEnabled="{Binding CanBrowse}" Clicked="RefreshClicked"/>
+            </HorizontalStackLayout>
+        </ScrollView>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" IsVisible="{Binding Connected}">
+            <Picker Title="Сортировка" SelectedIndex="{Binding SortIndex}" IsEnabled="{Binding CanBrowse}">
+                <Picker.Items>
+                    <x:String>Имя</x:String>
+                    <x:String>Размер</x:String>
+                    <x:String>Дата</x:String>
+                </Picker.Items>
+            </Picker>
+            <HorizontalStackLayout Grid.Column="1" Spacing="2">
+                <Label Text="Убыв." VerticalTextAlignment="Center" Style="{StaticResource DashboardMuted}"/>
+                <Switch IsToggled="{Binding SortDescending}" IsEnabled="{Binding CanBrowse}"
+                        SemanticProperties.Description="Сортировать по убыванию"/>
+            </HorizontalStackLayout>
+            <HorizontalStackLayout Grid.Column="2" Spacing="2">
+                <Label Text="Скрытые" VerticalTextAlignment="Center" Style="{StaticResource DashboardMuted}"/>
+                <Switch IsToggled="{Binding ShowHidden}" IsEnabled="{Binding CanBrowse}"
+                        SemanticProperties.Description="Показать скрытые файлы"/>
+            </HorizontalStackLayout>
+        </Grid>
+
+        <CollectionView Grid.Row="3" ItemsSource="{Binding Entries}" IsVisible="{Binding Connected}"
+                        SelectionMode="Single" SelectionChanged="EntrySelected" IsEnabled="{Binding CanBrowse}">
+            <CollectionView.EmptyView>
+                <Label Text="Нет объектов для отображения" Margin="6,14" Style="{StaticResource DashboardMuted}"/>
+            </CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="local:RemoteEntry">
+                    <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="6" Padding="3,4"
+                          BackgroundColor="#141D2B">
+                        <Label Text="{Binding Icon}" FontSize="19" TextColor="#6EE7D2" VerticalTextAlignment="Center"/>
+                        <VerticalStackLayout Grid.Column="1" Spacing="2" VerticalOptions="Center">
+                            <Label Text="{Binding Name}" FontSize="15" TextColor="#E5EEF9" LineBreakMode="MiddleTruncation"/>
+                            <Label Text="{Binding Details}" TextColor="#B1BDD0" FontSize="11" LineBreakMode="WordWrap"/>
+                        </VerticalStackLayout>
+                        <Button Grid.Column="2" Text="⋯" SemanticProperties.Description="Действия с объектом"
+                                Padding="8,2" Clicked="EntryMenuClicked"/>
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+
+        <VerticalStackLayout Grid.Row="4" Spacing="3">
+            <ProgressBar Progress="{Binding Fraction}" IsVisible="{Binding HasProgressBar}" ProgressColor="#6EE7D2"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <VerticalStackLayout>
+                    <Label Text="{Binding Status}" Style="{StaticResource DashboardMuted}"/>
+                    <Label Text="{Binding TransferStatus}" IsVisible="{Binding HasTransfer}" TextColor="#6EE7D2"/>
+                </VerticalStackLayout>
+                <Button Grid.Column="1" Text="Отмена" IsVisible="{Binding Busy}" Clicked="CancelClicked"/>
+            </Grid>
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

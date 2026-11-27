@@ -25,7 +25,7 @@
                 </DataTemplate>
             </ShellContent.ContentTemplate>
         </ShellContent>
-        <ShellContent Title="Файлы" Route="files">
+        <ShellContent x:Name="FilesTab" Title="Файлы" Route="files">
             <ShellContent.ContentTemplate>
                 <DataTemplate>
                     <ContentPage SafeAreaEdges="Container">
@@ -33,7 +33,7 @@
                             <Label Text="Файлы" Style="{StaticResource DashboardTitle}"
                                    SemanticProperties.HeadingLevel="Level1" />
                             <Border Style="{StaticResource DashboardCard}" Padding="16">
-                                <Label Text="Здесь появится список файлов и папок сервера." Style="{StaticResource DashboardMuted}" />
+                                <Label Text="Файловый менеджер SFTP доступен на Android." Style="{StaticResource DashboardMuted}" />
                             </Border>
                         </VerticalStackLayout>
                     </ContentPage>

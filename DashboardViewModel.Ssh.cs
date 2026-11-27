@@ -151,11 +151,14 @@ public sealed partial class DashboardViewModel
             throw new SshUserException("Введите отпечаток SSH в формате SHA256:…");
 
         var updated = new SshEndpoint(host, port, user, fingerprint);
+        bool changed = updated != endpoint;
         if (updated != endpoint && serverInfo is not null)
             await DisconnectAsync();
 
         Preferences.Default.Set(EndpointStorageKey, JsonSerializer.Serialize(updated));
         endpoint = updated;
+        if (changed)
+            SftpProfileChanged?.Invoke();
         Notify(nameof(ServerAddress));
         SetEndpointStatus("Настройки сохранены.");
     }
@@ -199,6 +202,23 @@ public sealed partial class DashboardViewModel
         throw new SshUserException("Сохранённый ключ не удалось прочитать. Импортируйте его заново в настройках.");
     }
 
+    internal event Action? SftpProfileChanged;
+
+    internal async Task ConnectSftpAsync(ISftpService service, string? phrase, CancellationToken token)
+    {
+        var saved = endpoint;
+        ValidateEndpoint(saved.Host, saved.Port, saved.User);
+        if (!IsValidFingerprint(saved.Fingerprint))
+            throw new SshUserException("Сохраните доверенный отпечаток SSH в настройках.");
+        byte[] key = await LoadPrivateKeyAsync();
+        try
+        {
+            await service.ConnectAsync(saved, key, phrase, token);
+            token.ThrowIfCancellationRequested();
+        }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
     private async Task ImportKeyAsync()
     {
         string secret = ImportPassphrase;
@@ -220,6 +240,7 @@ public sealed partial class DashboardViewModel
 
             // Храним исходный файл ключа в SecureStorage, включая его шифрование, если оно было.
             await SecureStorage.Default.SetAsync(PrivateKeyStorageKey, Convert.ToBase64String(key));
+            SftpProfileChanged?.Invoke();
             SetSettingsStatus("Приватный ключ Ed25519 сохранён.");
         }
         finally
@@ -249,6 +270,7 @@ public sealed partial class DashboardViewModel
         if (serverInfo is not null)
             await DisconnectAsync();
         SecureStorage.Default.Remove(PrivateKeyStorageKey);
+        SftpProfileChanged?.Invoke();
         SetSettingsStatus("Приватный ключ удалён из приложения.");
     }
 

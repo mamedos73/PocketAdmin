@@ -11,6 +11,9 @@ public partial class AppShell : Shell
 #if ANDROID
 		TerminalTab.ContentTemplate = new DataTemplate(() =>
 			terminal = new TerminalPage(new TerminalViewModel(ssh)));
+		files = new FilesViewModel(new SftpService(), ViewModel);
+		FilesTab.ContentTemplate = new DataTemplate(() => new FilesPage(files));
+		ViewModel.SftpProfileChanged += () => _ = files.DisconnectAsync();
 #endif
 		OverviewTab.ContentTemplate = new DataTemplate(() => new MainPage(ViewModel));
 		SettingsTab.ContentTemplate = new DataTemplate(() => new SettingsPage(ViewModel));
@@ -20,12 +23,14 @@ public partial class AppShell : Shell
 
 #if ANDROID
 	private TerminalPage? terminal;
+	private readonly FilesViewModel files;
 #endif
 
 	internal void ShutdownTerminal()
 	{
 #if ANDROID
 		terminal?.Shutdown();
+		_ = files.DisconnectAsync();
 #endif
 	}
 }

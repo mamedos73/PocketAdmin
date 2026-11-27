@@ -1,0 +1,279 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using Renci.SshNet.Common;
+
+namespace PocketAdmin;
+
+internal sealed class FilesViewModel(ISftpService service, DashboardViewModel dashboard) : INotifyPropertyChanged
+{
+    private IReadOnlyList<RemoteEntry> entries = [];
+    private IReadOnlyList<RemoteEntry> visibleEntries = [];
+    private string path = "/";
+    private string status = "Откройте отдельное соединение SFTP.";
+    private string transferStatus = "";
+    private double fraction;
+    private bool hasTotal;
+    private bool showHidden;
+    private bool sortDescending;
+    private int sortIndex;
+    private CancellationTokenSource? cancellation;
+    private Task<bool>? operation;
+    private bool stopping;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    public bool Connected => service.IsConnected;
+    public bool Disconnected => !Connected;
+    public bool Busy => cancellation is not null;
+    public bool CanBrowse => Connected && !Busy;
+    public bool Idle => !Busy;
+    public bool CanGoUp => CanBrowse && Path != "/";
+    public string Path => path;
+    public string Status => status;
+    public string TransferStatus => transferStatus;
+    public double Fraction => fraction;
+    public bool HasProgressBar => Busy && hasTotal;
+    public bool HasTransfer => transferStatus.Length > 0;
+    public string ConnectionAction => Connected ? "Отключить" : "Подключить";
+    public IReadOnlyList<RemoteEntry> Entries => visibleEntries;
+
+    public bool ShowHidden
+    {
+        get => showHidden;
+        set { if (showHidden != value) { showHidden = value; Notify(); ApplySort(); } }
+    }
+
+    public bool SortDescending
+    {
+        get => sortDescending;
+        set { if (sortDescending != value) { sortDescending = value; Notify(); ApplySort(); } }
+    }
+
+    public int SortIndex
+    {
+        get => sortIndex;
+        set { if (sortIndex != value) { sortIndex = value; Notify(); ApplySort(); } }
+    }
+
+    internal Task<bool> ToggleConnectionAsync(string? phrase) => RunAsync(async token =>
+    {
+        if (Connected)
+        {
+            await service.DisconnectAsync();
+            Reset();
+            SetStatus("SFTP отключён.");
+            return;
+        }
+
+        await dashboard.ConnectSftpAsync(service, phrase, token);
+        await NavigateCoreAsync(service.Home, token);
+        SetStatus("SFTP подключён.");
+    });
+
+    internal Task<bool> NavigateAsync(string target) => RunAsync(token => NavigateCoreAsync(target, token));
+    internal Task<bool> RefreshAsync() => NavigateAsync(path);
+
+    internal Task<bool> CreateAsync(string name) => RunAsync(async token =>
+    {
+        await service.CreateDirectoryAsync(RemotePath.Child(path, name), token);
+        await NavigateCoreAsync(path, token);
+        SetStatus("Каталог создан.");
+    });
+
+    internal Task<bool> MoveAsync(RemoteEntry entry, string target) => RunAsync(async token =>
+    {
+        string destination = RemotePath.Resolve(path, target);
+        if (destination == entry.Path)
+            return;
+        await service.MoveAsync(entry, destination, token);
+        await NavigateCoreAsync(path, token);
+        SetStatus("Объект перемещён.");
+    });
+
+    internal Task<bool> DeleteAsync(RemoteEntry entry) => RunAsync(async token =>
+    {
+        await service.DeleteAsync(entry, token);
+        await NavigateCoreAsync(path, token);
+        SetStatus("Объект удалён.");
+    });
+
+    internal async Task<RemoteText?> GetTextAsync(RemoteEntry entry)
+    {
+        RemoteText? document = null;
+        await RunAsync(async token => document = await service.ReadTextAsync(entry, token));
+        return document;
+    }
+
+    internal async Task<RemoteText?> SaveAsync(RemoteText original, string text)
+    {
+        RemoteText? saved = null;
+        await RunAsync(async token =>
+        {
+            saved = await service.SaveTextAsync(original, text, TransferProgress(), token);
+            SetStatus("Текст сохранён.");
+        });
+        return saved;
+    }
+
+    internal Task<bool> UploadAsync(string name, Stream source, long? length, Func<RemoteEntry, Task<bool>> confirm) =>
+        RunAsync(async token =>
+        {
+            string target = RemotePath.Child(path, name);
+            var existing = await service.FindAsync(target, token);
+            if (existing is not null)
+            {
+                if (!existing.Regular)
+                    throw new SshUserException("По этому имени находится каталог, ссылка или специальный файл.");
+                if (!await confirm(existing))
+                    return;
+            }
+            token.ThrowIfCancellationRequested();
+            await service.UploadAsync(target, source, length, existing, TransferProgress(), token);
+            await NavigateCoreAsync(path, token);
+            SetStatus("Файл загружен на Ubuntu.");
+        });
+
+    internal Task<bool> DownloadAsync(RemoteEntry entry, Stream destination) => RunAsync(async token =>
+    {
+        await service.DownloadAsync(entry, destination, TransferProgress(), token);
+        await destination.FlushAsync(token);
+        SetStatus("Файл скачан.");
+    });
+
+    internal void Cancel() => cancellation?.Cancel();
+
+    internal async Task DisconnectAsync()
+    {
+        stopping = true;
+        try
+        {
+            Cancel();
+            if (operation is { } running)
+                await running;
+            await service.DisconnectAsync();
+            Reset();
+            SetStatus("SFTP отключён.");
+        }
+        finally { stopping = false; }
+    }
+
+    internal void SetStatus(string message)
+    {
+        status = message;
+        Notify(nameof(Status));
+    }
+
+    private Task<bool> RunAsync(Func<CancellationToken, Task> action)
+    {
+        if (Busy || stopping)
+            return Task.FromResult(false);
+        var source = new CancellationTokenSource();
+        cancellation = source;
+        transferStatus = "";
+        fraction = 0;
+        hasTotal = false;
+        NotifyState();
+        operation = RunCoreAsync(action, source);
+        return operation;
+    }
+
+    private async Task<bool> RunCoreAsync(Func<CancellationToken, Task> action, CancellationTokenSource source)
+    {
+        await Task.Yield();
+        try
+        {
+            await action(source.Token);
+            return true;
+        }
+        catch (OperationCanceledException) when (source.IsCancellationRequested)
+        {
+            SetStatus("Операция отменена.");
+        }
+        catch (Exception error)
+        {
+            // Тексты исключений сервера и секреты не выводим.
+            SetStatus(error switch
+            {
+                SshUserException user => user.Message,
+                SftpPermissionDeniedException => "Ubuntu отказала в доступе.",
+                SftpPathNotFoundException => "Объект не найден. Обновите каталог.",
+                SshAuthenticationException => "Сервер отклонил ключ или парольную фразу.",
+                SshOperationTimeoutException => "Истекло время операции SFTP.",
+                _ when !service.IsConnected => "Связь с SFTP недоступна. Подключитесь снова.",
+                _ => "Операция SFTP не выполнена. Проверьте доступ и свойства объекта."
+            });
+            if (!service.IsConnected)
+                Reset();
+        }
+        finally
+        {
+            cancellation = null;
+            operation = null;
+            source.Dispose();
+            NotifyState();
+        }
+        return false;
+    }
+
+    private async Task NavigateCoreAsync(string target, CancellationToken token)
+    {
+        var next = await service.ListAsync(target, token);
+        path = target;
+        entries = next;
+        ApplySort();
+        Notify(nameof(Path));
+        Notify(nameof(CanGoUp));
+    }
+
+    private void Reset()
+    {
+        path = "/";
+        entries = [];
+        ApplySort();
+        Notify(nameof(Path));
+        NotifyState();
+    }
+
+    private IProgress<SftpTransfer> TransferProgress()
+    {
+        var source = cancellation;
+        return new Progress<SftpTransfer>(change =>
+        {
+            if (source is null || cancellation != source)
+                return;
+            transferStatus = change.Caption;
+            fraction = change.Fraction;
+            hasTotal = change.Total is > 0;
+            Notify(nameof(TransferStatus));
+            Notify(nameof(HasTransfer));
+            Notify(nameof(Fraction));
+            Notify(nameof(HasProgressBar));
+        });
+    }
+
+    private void ApplySort()
+    {
+        var files = entries.Where(item => showHidden || !item.Hidden).OrderByDescending(item => item.Directory);
+        var sorted = (sortIndex, sortDescending) switch
+        {
+            (1, true) => files.ThenByDescending(item => item.Size),
+            (1, false) => files.ThenBy(item => item.Size),
+            (2, true) => files.ThenByDescending(item => item.ModifiedUtc),
+            (2, false) => files.ThenBy(item => item.ModifiedUtc),
+            (_, true) => files.ThenByDescending(item => item.Name, StringComparer.OrdinalIgnoreCase),
+            _ => files.ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+        };
+        visibleEntries = sorted.ThenBy(item => item.Name, StringComparer.Ordinal).ToArray();
+        Notify(nameof(Entries));
+    }
+
+    private void NotifyState()
+    {
+        foreach (string property in new[] { nameof(Busy), nameof(Idle), nameof(Connected), nameof(Disconnected),
+            nameof(CanBrowse), nameof(CanGoUp), nameof(ConnectionAction), nameof(HasTransfer),
+            nameof(TransferStatus), nameof(Fraction), nameof(HasProgressBar) })
+            Notify(property);
+    }
+
+    private void Notify([CallerMemberName] string? property = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
+}

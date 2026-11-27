@@ -28,8 +28,8 @@
 		<ApplicationId>com.companyname.pocketadmin</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>0.4.2</ApplicationDisplayVersion>
-		<ApplicationVersion>7</ApplicationVersion>
+		<ApplicationDisplayVersion>0.5.0</ApplicationDisplayVersion>
+		<ApplicationVersion>8</ApplicationVersion>
 
 		<!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
 		<WindowsPackageType>None</WindowsPackageType>
@@ -67,6 +67,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Remove="tests/**/*.cs" />
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
 		<PackageReference Include="SSH.NET" Version="2026.0.0" />

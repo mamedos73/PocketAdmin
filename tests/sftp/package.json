@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "scripts": { "test": "dotnet build SftpChecks.csproj && node loopback.cjs" },
+  "devDependencies": { "ssh2": "1.17.0" }
+}
