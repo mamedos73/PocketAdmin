@@ -44,6 +44,7 @@
                     <Button Text="{Binding ConnectionAction}" Command="{Binding ToggleConnectionCommand}"
                             Margin="0,4,0,0" BackgroundColor="#5EEAD4" TextColor="#0A2524"
                             FontFamily="OpenSansSemibold" CornerRadius="12" MinimumHeightRequest="48" />
+                    <Button Text="{local:Ui Key='Отменить восстановление'}" Command="{Binding StopRecoveryCommand}" IsVisible="{Binding IsRecovering}" />
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <ActivityIndicator IsRunning="{Binding IsConnecting}" IsVisible="{Binding IsConnecting}"
                                            Color="#5EEAD4" WidthRequest="20" HeightRequest="20" />

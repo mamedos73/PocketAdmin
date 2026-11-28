@@ -91,6 +91,10 @@ public sealed class SftpService : ISftpService
         finally { key?.Dispose(); }
     }
 
+    internal Task SuspendTransportAsync() => CloseClientAsync();
+
+    internal async Task ResumeTransportAsync(CancellationToken token) => _ = await ReadyAsync(token).ConfigureAwait(false);
+
     private Task CloseClientAsync()
     {
         var previous = Interlocked.Exchange(ref client, null);

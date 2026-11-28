@@ -140,6 +140,9 @@ public sealed class AndroidMonitoringService : Service
         base.OnDestroy();
     }
 
+    internal static void ClearRecoveryNotice(Guid server) =>
+        GetManager(Android.App.Application.Context)?.Cancel(server.ToString("N") + "ssh-auth", 8071);
+
     internal static bool Notify(MonitoringAlert alert, Guid server)
     {
         try

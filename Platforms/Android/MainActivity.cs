@@ -10,6 +10,8 @@ public class MainActivity : MauiAppCompatActivity
 {
     private BackgroundBackCallback? backCallback;
     private string? lastDeviceLanguage;
+    private Android.Net.ConnectivityManager? connectivity;
+    private RouteCallback? routeCallback;
 
     internal AndroidAppSecurity Security { get; private set; } = null!;
 
@@ -19,6 +21,17 @@ public class MainActivity : MauiAppCompatActivity
         Security.Attach();
         base.OnCreate(savedInstanceState);
         lastDeviceLanguage = UiText.DeviceLanguage;
+        connectivity = GetSystemService(ConnectivityService) as Android.Net.ConnectivityManager;
+        if (connectivity is not null)
+        {
+            var callback = new RouteCallback(this);
+            try
+            {
+                connectivity.RegisterDefaultNetworkCallback(callback);
+                routeCallback = callback;
+            }
+            catch (Java.Lang.RuntimeException) { callback.Dispose(); }
+        }
         backCallback = new BackgroundBackCallback(this);
         OnBackPressedDispatcher.AddCallback(this, backCallback);
     }
@@ -144,8 +157,29 @@ public class MainActivity : MauiAppCompatActivity
             keyPicker?.TrySetResult(resultCode == Result.Ok ? data?.Data : null);
     }
 
+    private sealed class RouteCallback(MainActivity activity) : Android.Net.ConnectivityManager.NetworkCallback
+    {
+        public override void OnAvailable(Android.Net.Network network) => Signal();
+        public override void OnLost(Android.Net.Network network) => Signal();
+
+        private void Signal() => activity.RunOnUiThread(() =>
+        {
+            if (activity.IsDestroyed || activity.routeCallback != this) return;
+            if (Microsoft.Maui.Controls.Application.Current?.Windows
+                .FirstOrDefault(window => window.Handler?.PlatformView == activity)?.Page is AppShell shell)
+                shell.NetworkRouteChanged();
+        });
+    }
+
     protected override void OnDestroy()
     {
+        if (routeCallback is { } callback)
+        {
+            routeCallback = null;
+            try { connectivity?.UnregisterNetworkCallback(callback); }
+            catch (Java.Lang.RuntimeException) { /* Android уже снял регистрацию. */ }
+            callback.Dispose();
+        }
         backCallback?.Remove();
         backCallback?.Dispose();
         backCallback = null;

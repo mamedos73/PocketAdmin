@@ -78,6 +78,9 @@ try
     for (int i = 0; i < 40 && sftp.IsConnected; i++)
         await Task.Delay(50, token);
     Check(!sftp.IsConnected && sftp.HasSession && ssh.IsConnected, "in-memory session survives only the SFTP disconnect");
+    await sftp.SuspendTransportAsync();
+    await sftp.ResumeTransportAsync(token);
+    Check(sftp.IsConnected && sftp.HasSession, "explicit SFTP transport recovery");
     var link = entry with { Kind = SftpEntryKind.Link };
     foreach (Func<Task> unsafeLinkOperation in new Func<Task>[]
     {

@@ -19,6 +19,8 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
     private CancellationTokenSource? cancellation;
     private Task<bool>? operation;
     private bool stopping;
+    private bool recoveryPending;
+    private long lastRecoveryAttempt;
     private bool retired;
     private bool profileActive;
 
@@ -27,7 +29,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
     public string ProfileName => dashboard.ProfileName;
     public bool Disconnected => !Connected;
     public bool Busy => cancellation is not null;
-    public bool CanBrowse => Connected && !Busy && profileActive;
+    public bool CanBrowse => Connected && !recoveryPending && !Busy && profileActive;
     public bool Idle => !Busy && profileActive;
     public bool CanGoUp => CanBrowse && Path != "/";
     public string Path => path;
@@ -61,6 +63,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
     {
         if (Connected)
         {
+            recoveryPending = false;
             await service.DisconnectAsync();
             Reset();
             SetStatus(UiText.Get("SFTP отключён."));
@@ -70,7 +73,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         await dashboard.ConnectSftpAsync(service, phrase, token);
         await NavigateCoreAsync(service.Home, token);
         SetStatus(UiText.Get("SFTP подключён."));
-    }, Connected ? AuditAction.SftpDisconnect : AuditAction.SftpConnect);
+    }, Connected ? AuditAction.SftpDisconnect : AuditAction.SftpConnect, allowPending: true);
 
     internal Task<bool> NavigateAsync(string target) => RunAsync(token => NavigateCoreAsync(target, token));
     internal Task<bool> RefreshAsync() => NavigateAsync(path);
@@ -156,6 +159,43 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
 
     private sealed class AuditDeniedException : Exception;
 
+    internal async Task SuspendTransportAsync()
+    {
+        if (!service.HasSession && !Busy) return;
+        recoveryPending = true;
+        lastRecoveryAttempt = 0;
+        Cancel();
+        if (operation is { } running) await running;
+        if (service is SftpService transport) await transport.SuspendTransportAsync();
+        if (!service.HasSession)
+        {
+            recoveryPending = false;
+            return;
+        }
+        entries = [];
+        ApplySort();
+        SetStatus(UiText.Get("SFTP ожидает восстановления SSH."));
+        NotifyState();
+    }
+
+    internal async Task RestoreTransportAsync()
+    {
+        if (!recoveryPending || !service.HasSession || Busy || stopping || retired || !AppSecurity.AllowsBackgroundTransport
+            || service is not SftpService transport)
+            return;
+        if (lastRecoveryAttempt != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(lastRecoveryAttempt).TotalSeconds < 30)
+            return;
+        lastRecoveryAttempt = System.Diagnostics.Stopwatch.GetTimestamp();
+        await RunAsync(async token =>
+        {
+            await transport.ResumeTransportAsync(token);
+            recoveryPending = false;
+            SetStatus(UiText.Get("SFTP подключён."));
+            // После обрыва читаем только каталог. Запись файлов никогда не повторяем.
+            if (profileActive && AppSecurity.CanInteract) await NavigateCoreAsync(path, token);
+        }, allowPending: true, backgroundRecovery: true);
+    }
+
     internal void Cancel() => cancellation?.Cancel();
 
     internal void SetProfileActive(bool value)
@@ -173,6 +213,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
     internal async Task DisconnectAsync()
     {
         stopping = true;
+        recoveryPending = false;
         try
         {
             Cancel();
@@ -193,9 +234,11 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         Notify(nameof(Status));
     }
 
-    private Task<bool> RunAsync(Func<CancellationToken, Task> action, AuditAction? audit = null)
+    private Task<bool> RunAsync(Func<CancellationToken, Task> action, AuditAction? audit = null,
+        bool allowPending = false, bool backgroundRecovery = false)
     {
-        if (Busy || stopping || retired || !profileActive || !AppSecurity.CanInteract)
+        if (Busy || stopping || retired || (recoveryPending && !allowPending)
+            || (backgroundRecovery ? !AppSecurity.AllowsBackgroundTransport : !profileActive || !AppSecurity.CanInteract))
             return Task.FromResult(false);
         var source = new CancellationTokenSource();
         cancellation = source;
@@ -203,17 +246,21 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         fraction = 0;
         hasTotal = false;
         NotifyState();
-        operation = RunCoreAsync(action, source, audit);
+        operation = RunCoreAsync(action, source, audit, backgroundRecovery);
         return operation;
     }
 
-    private async Task<bool> RunCoreAsync(Func<CancellationToken, Task> action, CancellationTokenSource source, AuditAction? audit)
+    private async Task<bool> RunCoreAsync(Func<CancellationToken, Task> action, CancellationTokenSource source, AuditAction? audit, bool backgroundRecovery)
     {
         await Task.Yield();
         var outcome = AuditOutcome.Failed;
         try
         {
-            AppSecurity.Demand();
+            if (backgroundRecovery)
+            {
+                if (!AppSecurity.AllowsBackgroundTransport) throw new OperationCanceledException();
+            }
+            else AppSecurity.Demand();
             source.Token.ThrowIfCancellationRequested();
             await action(source.Token);
             outcome = AuditOutcome.Success;

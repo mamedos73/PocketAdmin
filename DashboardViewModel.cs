@@ -112,6 +112,8 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                 long started = Stopwatch.GetTimestamp();
                 if (refreshSignal.CurrentCount > 0)
                     refreshSignal.Wait(0);
+                if (serverInfo is not null && NetworkUnavailable)
+                    await OnTransportLostAsync(UiText.Get("Android не видит доступной сети."));
                 if (serverInfo is null)
                 {
                     await TryReconnectAsync(token);
@@ -121,6 +123,8 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                     continue;
                 }
 
+                if (RestoreFileTransport is { } restore) await restore();
+                token.ThrowIfCancellationRequested();
                 SetRefreshing(true);
                 SetMonitoringStatus(UiText.Get("Обновляем показатели…"));
                 try

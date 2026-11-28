@@ -98,6 +98,12 @@ public partial class AppShell : Shell
         }
     }
 
+    internal void NetworkRouteChanged()
+    {
+        foreach (Guid id in connections.SessionIds)
+            connections.Find(id)?.Dashboard.WakeNetworkMonitor(routeChanged: true);
+    }
+
     private void RefreshBackgroundMonitoring() => SetForeground(foreground);
 
     private void LockWorkspaces()

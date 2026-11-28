@@ -29,6 +29,8 @@ Check(UiText.Select("ru") && UiText.Get("Настройки") == "Настрой
 Check(UiText.Select("en") && UiText.Get("Настройки") == "Settings", "explicit English locale");
 Check(!UiText.Select("invalid") && UiText.Language == "en" && UiText.Select("system"), "invalid locale and return to Android default");
 
+Check(Enumerable.Range(1, 8).Select(attempt => (int)RecoverySchedule.Delay(attempt).TotalSeconds)
+    .SequenceEqual(new[] { 5, 10, 20, 40, 80, 120, 120, 120 }), "recovery backoff grows and is capped");
 var options = new SecurityOptions(true, 30, true, false, true);
 Check(options.AllowsTransport(false) && !options.AllowsTransport(true), "background versus locked disconnect policy");
 Check((options with { Disconnect = false }).AllowsTransport(true), "retained background transport when explicitly permitted");

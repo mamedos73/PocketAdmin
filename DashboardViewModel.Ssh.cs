@@ -29,7 +29,7 @@ public sealed partial class DashboardViewModel
     public string ServerAddress => $"{endpoint.User}@{endpoint.Host}:{endpoint.Port}";
     public string ConnectionStatus => UiText.Relabel(connectionStatus);
     public string ConnectionAction => IsConnecting ? UiText.Get("Подключение…") :
-        serverInfo is null ? UiText.Get("Подключиться к серверу") : UiText.Get("Отключиться");
+        serverInfo is null ? UiText.Get(IsRecovering ? "Переподключиться" : "Подключиться к серверу") : UiText.Get("Отключиться");
     public Color ConnectionColor => Color.FromArgb(ssh.IsConnected ? "#5EEAD4" : "#B8C7D9");
     public bool HasServerInfo => serverInfo is not null;
     public string ServerName => serverInfo?.HostName ?? "";
@@ -85,6 +85,11 @@ public sealed partial class DashboardViewModel
             if (profileActive)
                 await RunAsync(ToggleConnectionAsync, ShowConnectionError);
         }, () => !isBusy && profileActive && !retired);
+        StopRecoveryCommand = new Command(async () => await RunAsync(async () =>
+        {
+            await DisconnectAsync();
+            if (CloseFileSession is not null) await CloseFileSession();
+        }, ShowConnectionError), () => !isBusy && profileActive && !retired);
         ImportKeyCommand = new Command(async () => await RunAsync(ImportKeyAsync, SetSettingsStatus), () => !isBusy);
         RemoveKeyCommand = new Command(async () => await RunAsync(RemoveKeyAsync, SetSettingsStatus), () => !isBusy);
     }
@@ -102,13 +107,14 @@ public sealed partial class DashboardViewModel
             return;
         }
 
+        bool recovering = IsRecovering;
         if (tracking)
         {
             tracking = false;
             if (monitoringCancellation is { } pendingMonitor) await pendingMonitor.CancelAsync();
             await monitoringTask;
         }
-        connectionLog = "";
+        if (!recovering) connectionLog = "";
         SetConnectionStatus(UiText.Get("Подключение…"));
         isConnecting = true;
         Notify(nameof(IsConnecting));
@@ -162,8 +168,9 @@ public sealed partial class DashboardViewModel
             RefreshSession();
             AppSecurity.ClearSessionClosure(profile.Id);
             reconnectAllowed = string.IsNullOrEmpty(secret);
-            reconnectAttempt = 0;
+            ClearRecovery();
             tracking = true;
+            WatchNetwork(true);
             StartMonitoring();
             RequestRefresh();
         }
@@ -187,6 +194,11 @@ public sealed partial class DashboardViewModel
         {
             if (bytes is not null)
                 CryptographicOperations.ZeroMemory(bytes);
+            if (recovering && !retired && !Connected && AppSecurity.AllowsBackgroundTransport)
+            {
+                tracking = true;
+                StartMonitoring();
+            }
             isConnecting = false;
             Notify(nameof(IsConnecting));
             Notify(nameof(ConnectionAction));
@@ -309,8 +321,7 @@ public sealed partial class DashboardViewModel
             return;
         ImportPassphrase = "";
         Passphrase = "";
-        if (serverInfo is not null)
-            await DisconnectAsync();
+        await DisconnectAsync();
         if (CloseFileSession is not null) await CloseFileSession();
         AppSecurity.Demand();
         profiles.RemoveKey(profile.Id);
@@ -325,6 +336,8 @@ public sealed partial class DashboardViewModel
         bool wasConnected = ssh.IsConnected;
         tracking = false;
         reconnectAllowed = false;
+        WatchNetwork(false);
+        ClearRecovery();
         serverInfo = null;
         if (monitoringCancellation is { } cancellation)
             await cancellation.CancelAsync();
@@ -384,6 +397,7 @@ public sealed partial class DashboardViewModel
         if (!value)
             ClearCredentials();
         ToggleConnectionCommand.ChangeCanExecute();
+        StopRecoveryCommand.ChangeCanExecute();
     }
 
     internal async Task RetireAsync()
@@ -423,6 +437,7 @@ public sealed partial class DashboardViewModel
     {
         isBusy = value;
         ToggleConnectionCommand.ChangeCanExecute();
+        StopRecoveryCommand.ChangeCanExecute();
         ImportKeyCommand.ChangeCanExecute();
         RemoveKeyCommand.ChangeCanExecute();
         Notify(nameof(CanEnterPassphrase));

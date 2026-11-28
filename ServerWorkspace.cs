@@ -10,6 +10,8 @@ internal sealed class ServerWorkspace : IAsyncDisposable
         Files = new FilesViewModel(new SftpService(), Dashboard);
         Services = new ServicesViewModel(new SystemdService(Ssh.OpenCommandSession, () => Ssh.IsConnected), profile.Name, profile.Id);
         Dashboard.CloseFileSession = Files.DisconnectAsync;
+        Dashboard.SuspendFileTransport = Files.SuspendTransportAsync;
+        Dashboard.RestoreFileTransport = Files.RestoreTransportAsync;
     }
 
     internal ServerProfile Profile { get; }
