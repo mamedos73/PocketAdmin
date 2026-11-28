@@ -113,7 +113,12 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                 if (refreshSignal.CurrentCount > 0)
                     refreshSignal.Wait(0);
                 if (serverInfo is not null && NetworkUnavailable)
-                    await OnTransportLostAsync(UiText.Get("Android не видит доступной сети."));
+                {
+                    // При смене сети Android может кратковременно не сообщать ни одного маршрута.
+                    await Task.Delay(TimeSpan.FromSeconds(2), token);
+                    if (NetworkUnavailable)
+                        await OnTransportLostAsync(UiText.Get("Android не видит доступной сети."));
+                }
                 if (serverInfo is null)
                 {
                     await TryReconnectAsync(token);

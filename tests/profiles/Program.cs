@@ -106,6 +106,9 @@ static async Task DisconnectAndRecover(TestSession dropped, TestSession other, b
         await Task.Delay(50, token);
     Check(!dropped.Ssh.IsConnected && other.Ssh.IsConnected && other.Sftp.IsConnected, "independent SSH failure");
     await dropped.ReconnectSshAsync(key, token);
+    await dropped.Sftp.SuspendTransportAsync();
+    await dropped.Sftp.ResumeTransportAsync(token);
+    Check(dropped.Sftp.IsConnected && other.Sftp.IsConnected, "restored only the dropped SFTP transport");
     Check(dropped.Ssh.IsConnected, "pinned SSH reconnect with key and no passphrase");
     Check((await dropped.Ssh.ReadTelemetryAsync(token)).Cpu is not null, "reconnected after single-server failure");
 }

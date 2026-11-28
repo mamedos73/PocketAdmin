@@ -12,6 +12,34 @@ public class MainActivity : MauiAppCompatActivity
     private string? lastDeviceLanguage;
     private Android.Net.ConnectivityManager? connectivity;
     private RouteCallback? routeCallback;
+    private RouteCallback? underlayCallback;
+
+    internal bool? NetworkAvailability
+    {
+        get
+        {
+            if (connectivity is not { } manager) return null;
+            using var active = manager.ActiveNetwork;
+            if (active is null) return false;
+            using var capabilities = manager.GetNetworkCapabilities(active);
+            if (capabilities is null) return null;
+            if (!capabilities.HasTransport(Android.Net.TransportType.Vpn)) return true;
+            // VPN может остаться зарегистрированным, когда Wi-Fi и мобильная сеть уже исчезли.
+#pragma warning disable CA1422
+            foreach (var network in manager.GetAllNetworks())
+#pragma warning restore CA1422
+            {
+                using var candidate = network;
+                using var underlay = manager.GetNetworkCapabilities(candidate);
+                if (underlay?.HasCapability(Android.Net.NetCapability.NotVpn) == true &&
+                    (underlay.HasCapability(Android.Net.NetCapability.Internet) ||
+                     underlay.HasTransport(Android.Net.TransportType.Wifi) ||
+                     underlay.HasTransport(Android.Net.TransportType.Ethernet)))
+                    return true;
+            }
+            return false;
+        }
+    }
 
     internal AndroidAppSecurity Security { get; private set; } = null!;
 
@@ -31,6 +59,21 @@ public class MainActivity : MauiAppCompatActivity
                 routeCallback = callback;
             }
             catch (Java.Lang.RuntimeException) { callback.Dispose(); }
+
+            var underlay = new RouteCallback(this);
+            try
+            {
+                using var builder = new Android.Net.NetworkRequest.Builder();
+                builder.AddCapability(Android.Net.NetCapability.NotVpn);
+                using var request = builder.Build();
+                if (request is null) underlay.Dispose();
+                else
+                {
+                    connectivity.RegisterNetworkCallback(request, underlay);
+                    underlayCallback = underlay;
+                }
+            }
+            catch (Java.Lang.RuntimeException) { underlay.Dispose(); }
         }
         backCallback = new BackgroundBackCallback(this);
         OnBackPressedDispatcher.AddCallback(this, backCallback);
@@ -164,7 +207,7 @@ public class MainActivity : MauiAppCompatActivity
 
         private void Signal() => activity.RunOnUiThread(() =>
         {
-            if (activity.IsDestroyed || activity.routeCallback != this) return;
+            if (activity.IsDestroyed || (activity.routeCallback != this && activity.underlayCallback != this)) return;
             if (Microsoft.Maui.Controls.Application.Current?.Windows
                 .FirstOrDefault(window => window.Handler?.PlatformView == activity)?.Page is AppShell shell)
                 shell.NetworkRouteChanged();
@@ -173,9 +216,11 @@ public class MainActivity : MauiAppCompatActivity
 
     protected override void OnDestroy()
     {
-        if (routeCallback is { } callback)
+        var callbacks = new[] { routeCallback, underlayCallback };
+        routeCallback = underlayCallback = null;
+        foreach (var callback in callbacks)
         {
-            routeCallback = null;
+            if (callback is null) continue;
             try { connectivity?.UnregisterNetworkCallback(callback); }
             catch (Java.Lang.RuntimeException) { /* Android уже снял регистрацию. */ }
             callback.Dispose();

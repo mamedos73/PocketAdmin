@@ -13,7 +13,17 @@ public sealed partial class DashboardViewModel
     private RecoveryStage recoveryStage;
     private bool authenticationNotice;
     private bool watchingNetwork;
-    private static bool NetworkUnavailable => Connectivity.Current.NetworkAccess == NetworkAccess.None;
+    private static bool NetworkUnavailable
+    {
+        get
+        {
+#if ANDROID
+            if (Platform.CurrentActivity is MainActivity activity && activity.NetworkAvailability is bool available)
+                return !available;
+#endif
+            return Connectivity.Current.NetworkAccess == NetworkAccess.None;
+        }
+    }
     internal Func<Task>? SuspendFileTransport { get; set; }
     internal Func<Task>? RestoreFileTransport { get; set; }
     public bool IsRecovering => recoveryStage != RecoveryStage.None;
@@ -74,7 +84,7 @@ public sealed partial class DashboardViewModel
         telemetryTimeouts = 0;
         AddConnectionLog(reason);
 #if ANDROID
-        Android.Util.Log.Info("PocketAdminDiag", "ssh.transport_lost:" + Connectivity.Current.NetworkAccess);
+        Android.Util.Log.Info("PocketAdminDiag", "ssh.transport_lost:" + (NetworkUnavailable ? "no_route" : "route_present"));
 #endif
         ResetTelemetry(UiText.Get("Попробуем восстановить SSH."));
         RefreshSession();

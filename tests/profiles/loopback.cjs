@@ -44,7 +44,8 @@ async function fixture(name,total){
         const bootstrap={hostname:name,'uname -r':'fixture','cat /proc/uptime':'100 1'};
         let body='';
         if(command in bootstrap) body=bootstrap[command];
-        else if(command==='fixture-drop') setTimeout(()=>{for(const peer of clients)peer.end();},70);
+        // Завершаем TCP без SSH DISCONNECT, как при потере сети.
+        else if(command==='fixture-drop') setTimeout(()=>{for(const peer of clients)peer._sock.destroy();},150);
         else if(command.includes('list-unit-files')) body=name+'.service enabled enabled\n';
         else if(command.includes('list-units')) body=name+'.service loaded active running Fixture\n';
         else if(command.includes('@stat')) body='@stat\ncpu '+total+' 0 0 80 0 0 0 0\n';
