@@ -1,4 +1,4 @@
-# PocketAdmin 1.0.0-rc.3
+# PocketAdmin 1.0.0-rc.4
 
 Android-приложение для администрирования Linux-серверов через SSH. Поддерживает несколько профилей, терминал, SFTP, просмотр и управление systemd, мониторинг, предупреждения и локальный журнал действий.
 
@@ -8,9 +8,9 @@ Android-приложение для администрирования Linux-с�
 
 ```powershell
 adb devices -l
-Get-FileHash -Algorithm SHA256 .\PocketAdmin-1.0.0-rc.3-android-arm64.apk
-apksigner verify --print-certs .\PocketAdmin-1.0.0-rc.3-android-arm64.apk
-adb install -r .\PocketAdmin-1.0.0-rc.3-android-arm64.apk
+Get-FileHash -Algorithm SHA256 .\PocketAdmin-1.0.0-rc.4-android-arm64.apk
+apksigner verify --print-certs .\PocketAdmin-1.0.0-rc.4-android-arm64.apk
+adb install -r .\PocketAdmin-1.0.0-rc.4-android-arm64.apk
 ```
 
 Обновление установленного экземпляра требует того же идентификатора пакета, допустимой версии сборки и совместимой подписи. Порядок смены подписи описан в [SECURITY.md](SECURITY.md).

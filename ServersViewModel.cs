@@ -19,7 +19,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
     private IReadOnlyList<ServerCard> cards = [];
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<ServerCard> Cards => cards;
-    public string Status => status;
+    public string Status => UiText.Relabel(status);
     public string SessionCount => UiText.Format("Открытые сеансы: {0} / {1}", connections.SessionIds.Count, connections.Limit);
     public bool Idle => !busy;
     internal SecurityViewModel Security() => new(() => storage.Profiles);

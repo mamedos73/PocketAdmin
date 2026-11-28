@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace PocketAdmin;
 
@@ -6,6 +6,7 @@ public partial class App : Application
 {
 	public App()
 	{
+		UiText.Select(Preferences.Default.Get("interface-language", "system"));
 		InitializeComponent();
 		// Используем тёмную тему и для системных элементов приложения.
 		UserAppTheme = AppTheme.Dark;

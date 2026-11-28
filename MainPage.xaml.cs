@@ -90,6 +90,11 @@ public partial class MainPage : ContentPage
 #endif
     }
 
+    private async void OpenSettings(object? sender, EventArgs args)
+    {
+        if (AppSecurity.CanInteract) await Shell.Current.GoToAsync("//settings");
+    }
+
     private async void OpenConnectionPolicy(object? sender, EventArgs args)
     {
         if (AppSecurity.CanInteract && Navigation.ModalStack.Count == 0)

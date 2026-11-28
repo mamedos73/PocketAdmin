@@ -28,7 +28,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
     public string ProfileName => profileName;
     public bool Busy => busy;
     public bool Idle => !busy;
-    public string Status => status;
+    public string Status => UiText.Relabel(status);
     public SystemdDetails? Details => details;
     public string Journal => journal;
     public bool CanChange => profileActive && !busy && !ReadOnly && service.IsConnected && details is { ProtectedReason: null };

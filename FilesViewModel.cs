@@ -31,7 +31,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
     public bool Idle => !Busy && profileActive;
     public bool CanGoUp => CanBrowse && Path != "/";
     public string Path => path;
-    public string Status => status;
+    public string Status => UiText.Relabel(status);
     public string TransferStatus => transferStatus;
     public double Fraction => fraction;
     public bool HasProgressBar => Busy && hasTotal;

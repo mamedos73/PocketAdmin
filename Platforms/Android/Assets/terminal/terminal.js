@@ -120,6 +120,10 @@ window.terminalUi = {
         term.write(bytes, () => bridge.rendered(sequence));
     },
     key,
+    fontSize(size) {
+        term.options.fontSize = size;
+        resize();
+    },
     language(language, title) {
         document.documentElement.lang = language;
         document.title = title;

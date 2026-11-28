@@ -4,9 +4,29 @@ namespace PocketAdmin;
 
 public static class UiText
 {
+    private static string selection = "system";
+    internal static event Action? Changed;
+    internal static string Selection => selection;
+
+    internal static bool Select(string value)
+    {
+        if (value is not ("system" or "ru" or "en") || value == selection) return false;
+        selection = value;
+        Changed?.Invoke();
+        return true;
+    }
+
+    internal static void SystemLanguageChanged()
+    {
+        if (selection == "system") Changed?.Invoke();
+    }
+
     public static string Get(string russian) =>
-        CurrentLanguage() == "ru" ? russian :
+        Language == "ru" ? russian :
         English.TryGetValue(russian, out var value) ? value : russian;
+
+    internal static string Relabel(string text) => Language == "en" ? Get(text) :
+        English.FirstOrDefault(pair => pair.Value == text).Key ?? text;
 
     public static string Format(string key, params object?[] arguments) =>
         string.Format(CultureInfo.CurrentCulture, Get(key), arguments);
@@ -14,7 +34,8 @@ public static class UiText
     internal static string? MatchAction(string? label, params string[] keys) =>
         keys.FirstOrDefault(key => StringComparer.Ordinal.Equals(Get(key), label));
 
-    internal static string Language => CurrentLanguage() == "ru" ? "ru" : "en";
+    internal static string DeviceLanguage => CurrentLanguage() == "ru" ? "ru" : "en";
+    internal static string Language => selection == "system" ? DeviceLanguage : selection;
 
     private static string CurrentLanguage()
     {
@@ -23,6 +44,11 @@ public static class UiText
             Android.App.Application.Context.GetSystemService("locale") is Android.App.LocaleManager manager &&
             manager.ApplicationLocales is { IsEmpty: false } locales && locales.Get(0)?.Language is string configured)
             return configured;
+#endif
+#if ANDROID
+        if (OperatingSystem.IsAndroidVersionAtLeast(24))
+            return Android.App.Application.Context.Resources?.Configuration?.Locales?.Get(0)?.Language
+                ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
 #endif
         return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
     }
@@ -599,5 +625,23 @@ public static class UiText
         ["Блокировка при сворачивании без задержки."] = "App locked immediately when backgrounded.",
         ["Android не видит доступной сети."] = "Android reports no available network.",
         ["SSH-терминал"] = "SSH terminal",
+        ["Настройки"] = "Settings",
+        ["Системный язык"] = "System default",
+        ["Язык интерфейса"] = "Interface language",
+        ["Внешний вид"] = "Appearance",
+        ["Профили серверов"] = "Server profiles",
+        ["SSH и SFTP"] = "SSH and SFTP",
+        ["Уведомления"] = "Notifications",
+        ["Безопасность и биометрия"] = "Security and biometrics",
+        ["История и экспорт данных"] = "History and data export",
+        ["Диагностика"] = "Diagnostics",
+        ["О приложении"] = "About the app",
+        ["Размер текста терминала"] = "Terminal text size",
+        ["Обычный"] = "Standard",
+        ["Крупный"] = "Large",
+        ["Открыть вкладку «Обзор»"] = "Open Overview",
+        ["Настройки выбранного профиля"] = "Selected profile settings",
+        ["Проверить разрешение уведомлений"] = "Check notification permission",
+        ["Сначала выберите профиль сервера."] = "Select a server profile first.",
     };
 }

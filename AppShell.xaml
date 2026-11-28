@@ -11,6 +11,6 @@
         <ShellContent x:Name="TerminalTab" Title="{local:Ui Key='Терминал'}" Route="terminal" />
         <ShellContent x:Name="FilesTab" Title="{local:Ui Key='Файлы'}" Route="files" />
         <ShellContent x:Name="ServicesTab" Title="{local:Ui Key='Службы'}" Route="services" />
-        <ShellContent x:Name="ServersTab" Title="{local:Ui Key='Серверы'}" Route="servers" />
+        <ShellContent x:Name="SettingsTab" Title="{local:Ui Key='Настройки'}" Route="settings" />
     </TabBar>
 </Shell>

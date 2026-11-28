@@ -25,6 +25,9 @@ try
     Check(UiText.MatchAction("Delete profile", "Редактировать", "Удалить профиль") == "Удалить профиль", "translated menu resolves original action");
 }
 finally { System.Globalization.CultureInfo.CurrentUICulture = originalCulture; }
+Check(UiText.Select("ru") && UiText.Get("Настройки") == "Настройки", "explicit Russian locale");
+Check(UiText.Select("en") && UiText.Get("Настройки") == "Settings", "explicit English locale");
+Check(!UiText.Select("invalid") && UiText.Language == "en" && UiText.Select("system"), "invalid locale and return to Android default");
 
 var options = new SecurityOptions(true, 30, true, false, true);
 Check(options.AllowsTransport(false) && !options.AllowsTransport(true), "background versus locked disconnect policy");

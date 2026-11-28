@@ -29,6 +29,8 @@ public partial class ServersPage : ContentPage
         await model.SelectAsync(card.Profile);
     }
 
+    private async void CloseProfiles(object? sender, EventArgs args) => await Navigation.PopModalAsync();
+
     private async void AboutClicked(object? sender, EventArgs e)
     {
         if (AppSecurity.CanInteract && Navigation.ModalStack.Count == 0)

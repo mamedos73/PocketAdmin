@@ -5,10 +5,11 @@ using Android.OS;
 
 namespace PocketAdmin;
 
-[Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, WindowSoftInputMode = Android.Views.SoftInput.AdjustResize, ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
+[Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, WindowSoftInputMode = Android.Views.SoftInput.AdjustResize, ConfigurationChanges = ConfigChanges.Locale | ConfigChanges.LayoutDirection | ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
 public class MainActivity : MauiAppCompatActivity
 {
     private BackgroundBackCallback? backCallback;
+    private string? lastDeviceLanguage;
 
     internal AndroidAppSecurity Security { get; private set; } = null!;
 
@@ -17,6 +18,7 @@ public class MainActivity : MauiAppCompatActivity
         Security = new AndroidAppSecurity(this);
         Security.Attach();
         base.OnCreate(savedInstanceState);
+        lastDeviceLanguage = UiText.DeviceLanguage;
         backCallback = new BackgroundBackCallback(this);
         OnBackPressedDispatcher.AddCallback(this, backCallback);
     }
@@ -26,6 +28,15 @@ public class MainActivity : MauiAppCompatActivity
         base.OnResume();
         Security.Resume();
         Security.FinishResume();
+    }
+
+    public override void OnConfigurationChanged(Android.Content.Res.Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        string language = UiText.DeviceLanguage;
+        if (language == lastDeviceLanguage) return;
+        lastDeviceLanguage = language;
+        UiText.SystemLanguageChanged();
     }
 
     protected override void OnPause()

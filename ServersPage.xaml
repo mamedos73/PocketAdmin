@@ -15,7 +15,7 @@
             <Button Text="{local:Ui Key='Импорт JSON'}" IsEnabled="{Binding Idle}" Clicked="ImportClicked"/>
             <Button Grid.Column="1" Text="{local:Ui Key='Экспорт JSON'}" IsEnabled="{Binding Idle}" Clicked="ExportClicked"/>
             <Button Grid.Row="1" Text="{local:Ui Key='Безопасность'}" Clicked="SecurityClicked"/>
-            <Button Grid.Row="1" Grid.Column="1" Text="{local:Ui Key='О программе'}" Clicked="AboutClicked"/>
+            <Button Grid.Row="1" Grid.Column="1" Text="{local:Ui Key='Назад'}" Clicked="CloseProfiles"/>
         </Grid>
         <CollectionView Grid.Row="2" ItemsSource="{Binding Cards}" SelectionMode="Single"
                         SelectionChanged="Selected" IsEnabled="{Binding Idle}">

@@ -27,7 +27,7 @@ public sealed partial class DashboardViewModel
     private bool isConnecting;
 
     public string ServerAddress => $"{endpoint.User}@{endpoint.Host}:{endpoint.Port}";
-    public string ConnectionStatus => connectionStatus;
+    public string ConnectionStatus => UiText.Relabel(connectionStatus);
     public string ConnectionAction => IsConnecting ? UiText.Get("Подключение…") :
         serverInfo is null ? UiText.Get("Подключиться к серверу") : UiText.Get("Отключиться");
     public Color ConnectionColor => Color.FromArgb(ssh.IsConnected ? "#5EEAD4" : "#B8C7D9");
@@ -38,7 +38,7 @@ public sealed partial class DashboardViewModel
         ? UiText.Format("Время работы · {0} д. {1} ч. {2} мин. {3} с.", uptime.Days, uptime.Hours, uptime.Minutes, uptime.Seconds)
         : UiText.Get("Время работы недоступно");
     public bool CanEnterPassphrase => !isBusy && !HasServerInfo;
-    public string SettingsStatus => settingsStatus;
+    public string SettingsStatus => UiText.Relabel(settingsStatus);
     private string KeyMetadataName => "public-key-" + profile.Id.ToString("N");
     public string KeyDetails => Preferences.Default.Get(KeyMetadataName, UiText.Get("Для сохранённого ключа отпечаток появится после подключения."));
     internal Guid ProfileId => profile.Id;

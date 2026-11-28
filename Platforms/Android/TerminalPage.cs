@@ -20,6 +20,11 @@ internal sealed class TerminalPage : ContentPage
     private uint rows = 24;
     private int outputSequence;
     private TaskCompletionSource? outputRendered;
+    private readonly List<(Button Control, string Key)> captions = [];
+    private readonly Queue<byte[]> backlog = new();
+    private readonly SemaphoreSlim renderGate = new(1, 1);
+    private int backlogBytes;
+    private bool visible;
 
     public TerminalPage(TerminalViewModel model, string profileName)
     {
@@ -58,11 +63,12 @@ internal sealed class TerminalPage : ContentPage
             ("←", "ArrowLeft"), ("↑", "ArrowUp"), ("↓", "ArrowDown"), ("→", "ArrowRight"),
             ("HOME", "Home"), ("END", "End"), ("PgUp", "PageUp"), ("PgDn", "PageDown"),
             ("^C", "CtrlC"), ("^D", "CtrlD"), ("^Z", "CtrlZ"), ("^L", "CtrlL"),
-            (UiText.Get("Выделить всё"), "SelectAll"), (UiText.Get("Копировать"), "Copy"), (UiText.Get("Вставить"), "Paste"),
-            (UiText.Get("Вниз"), "Bottom")
+            ("Выделить всё", "SelectAll"), ("Копировать", "Copy"), ("Вставить", "Paste"),
+            ("Вниз", "Bottom")
         })
         {
-            var button = new Button { Text = label, FontSize = 12, Padding = new Thickness(8, 2) };
+            var button = new Button { Text = UiText.Get(label), FontSize = 12, Padding = new Thickness(8, 2) };
+            captions.Add((button, label));
             // Нажатие панели не должно уводить фокус с поля ввода WebView.
             button.HandlerChanged += (_, _) =>
             {
@@ -106,7 +112,7 @@ internal sealed class TerminalPage : ContentPage
         var host = new TerminalWebView();
         host.HandlerChanging += (_, args) =>
         {
-            if (args.OldHandler?.PlatformView == browser && browser is not null) Shutdown();
+            if (args.OldHandler?.PlatformView == browser && browser is not null) DetachBrowser();
         };
         host.HandlerChanged += (_, _) =>
         {
@@ -132,8 +138,24 @@ internal sealed class TerminalPage : ContentPage
         Content = content;
     }
 
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        visible = true;
+        RefreshDisplay();
+        _ = FlushOutputAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        visible = false;
+        outputRendered?.TrySetResult();
+        base.OnDisappearing();
+    }
+
     internal void CloseForLock()
     {
+        ClearBacklog();
         model.Close();
         outputRendered?.TrySetCanceled();
         Evaluate("terminalUi.reset()");
@@ -141,9 +163,15 @@ internal sealed class TerminalPage : ContentPage
 
     internal void Shutdown()
     {
-        ready = false;
+        ClearBacklog();
         model.Close();
-        outputRendered?.TrySetCanceled();
+        DetachBrowser();
+    }
+
+    private void DetachBrowser()
+    {
+        ready = false;
+        outputRendered?.TrySetResult();
         if (browser is { } view)
         {
             view.RemoveJavascriptInterface("PocketAdminBridge");
@@ -158,24 +186,61 @@ internal sealed class TerminalPage : ContentPage
         if (!ready)
             return;
         Evaluate("terminalUi.reset()");
-        await model.RunAsync(columns, rows, async bytes =>
+        ClearBacklog();
+        await model.RunAsync(columns, rows, bytes =>
         {
-            // Следующая порция ждёт разбора предыдущей, чтобы не переполнить очередь xterm.js.
-            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            outputRendered = completion;
-            int sequence = ++outputSequence;
-            try
-            {
-                Evaluate($"terminalUi.write('{Convert.ToBase64String(bytes)}',{sequence})");
-                await completion.Task.WaitAsync(TimeSpan.FromSeconds(20));
-            }
-            finally { outputRendered = null; }
+            // Скрытая вкладка не должна блокировать чтение PTY или удерживать неограниченный буфер.
+            backlog.Enqueue(bytes);
+            backlogBytes += bytes.Length;
+            while (backlogBytes > 256 * 1024) backlogBytes -= backlog.Dequeue().Length;
+            return FlushOutputAsync();
         });
+    }
+
+    private void ClearBacklog()
+    {
+        backlog.Clear();
+        backlogBytes = 0;
+    }
+
+    private async Task FlushOutputAsync()
+    {
+        if (!visible || !ready || backlog.Count == 0) return;
+        await renderGate.WaitAsync();
+        try
+        {
+            while (visible && ready && backlog.TryDequeue(out var bytes))
+            {
+                backlogBytes -= bytes.Length;
+                var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                outputRendered = completion;
+                try
+                {
+                    Evaluate($"terminalUi.write('{Convert.ToBase64String(bytes)}',{++outputSequence})");
+                    await completion.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                }
+                catch (Exception error) when (error is TimeoutException or OperationCanceledException or ObjectDisposedException)
+                {
+                    return;
+                }
+                finally { outputRendered = null; }
+            }
+        }
+        finally { renderGate.Release(); }
+    }
+
+    private void RefreshDisplay()
+    {
+        Title = UiText.Get("Терминал");
+        foreach (var (control, key) in captions) control.Text = UiText.Get(key);
+        Evaluate($"terminalUi.language({JsonSerializer.Serialize(UiText.Language)}, {JsonSerializer.Serialize(UiText.Get("SSH-терминал"))})");
+        Evaluate($"terminalUi.fontSize({(TerminalAppearance.Large ? 17 : 13)})");
+        UpdateStatus();
     }
 
     private void UpdateStatus()
     {
-        status.Text = model.Status;
+        status.Text = UiText.Relabel(model.Status);
         toggle.Text = model.IsOpen ? UiText.Get("Закрыть") : UiText.Get("Открыть");
         toggle.IsEnabled = ready;
         if (!model.IsOpen)
@@ -310,7 +375,10 @@ internal sealed class TerminalPage : ContentPage
             bool firstReady = !page.ready;
             page.ready = true;
             if (firstReady)
-                page.Evaluate($"terminalUi.language({JsonSerializer.Serialize(UiText.Language)}, {JsonSerializer.Serialize(UiText.Get("SSH-терминал"))})");
+            {
+                page.RefreshDisplay();
+                _ = page.FlushOutputAsync();
+            }
             page.UpdateStatus();
             page.model.Resize(page.columns, page.rows);
         });

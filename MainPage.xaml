@@ -4,7 +4,7 @@
              SafeAreaEdges="Container">
     <ScrollView>
         <VerticalStackLayout Padding="20,24,20,28" Spacing="18" MaximumWidthRequest="640">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <Label Text="{Binding ProfileName}" Style="{StaticResource DashboardTitle}" LineBreakMode="TailTruncation"
                        SemanticProperties.HeadingLevel="Level1" />
                 <Border Grid.Column="1" VerticalOptions="Center" Padding="10,5"
@@ -12,6 +12,7 @@
                     <Label Text="SSH" TextColor="#85E9DA" FontSize="11"
                            FontFamily="OpenSansSemibold" CharacterSpacing="1" />
                 </Border>
+                <Button Grid.Column="2" Text="⚙" FontSize="22" SemanticProperties.Description="{local:Ui Key='Настройки'}" Clicked="OpenSettings" />
             </Grid>
 
             <Border Style="{StaticResource DashboardCard}" Padding="14">
@@ -62,7 +63,7 @@
                 </VerticalStackLayout>
             </Border>
 
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                 <Label Text="{local:Ui Key='Ресурсы сервера'}" Style="{StaticResource DashboardHeading}"
                        VerticalOptions="Center" SemanticProperties.HeadingLevel="Level2" />
                 <Button Grid.Column="1" Text="{local:Ui Key='Обновить'}" Command="{Binding RefreshMetricsCommand}"

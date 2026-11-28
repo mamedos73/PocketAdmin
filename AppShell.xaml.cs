@@ -17,7 +17,8 @@ public partial class AppShell : Shell
         var storage = new ServerProfileService(new MauiProfileStorage());
         connections = new ConnectionManager<ServerWorkspace>(profile => new ServerWorkspace(profile, storage));
         servers = new ServersViewModel(storage, connections, BindWorkspace, () => foreground);
-        ServersTab.ContentTemplate = new DataTemplate(() => new ServersPage(servers));
+        SettingsTab.ContentTemplate = new DataTemplate(() => new PreferencesPage(servers, () => current));
+        UiText.Changed += RefreshLanguage;
         AppSecurity.Locked += LockWorkspaces;
         AppSecurity.Unlocked += RefreshBackgroundMonitoring;
         AppSecurity.DisconnectRequested += CloseAllAsync;
@@ -43,6 +44,25 @@ public partial class AppShell : Shell
         SetTab(TerminalTab, () => Placeholder(UiText.Get("Терминал доступен на Android.")));
 #endif
         initialized = true;
+    }
+
+    private void RefreshLanguage()
+    {
+        OverviewTab.Title = UiText.Get("Обзор");
+        TerminalTab.Title = UiText.Get("Терминал");
+        FilesTab.Title = UiText.Get("Файлы");
+        ServicesTab.Title = UiText.Get("Службы");
+        SettingsTab.Title = UiText.Get("Настройки");
+        // Терминал и рабочие пространства остаются прежними. Пересобираются только представления.
+        var workspace = current;
+        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard,
+            () => new SecurityPage(servers.Security()),
+            () => connections.SessionIds.Any(id => connections.Find(id)?.Dashboard is { Connected: true } dashboard && dashboard.MonitoringSettings.Background)));
+        SetTab(FilesTab, () => workspace is null ? Placeholder() : new FilesPage(workspace.Files));
+        SetTab(ServicesTab, () => workspace is null ? Placeholder() : new ServicesPage(workspace.Services));
+#if ANDROID
+        AndroidMonitoringService.RefreshLanguage();
+#endif
     }
 
     private void SetTab(ShellContent tab, Func<Page> create)
@@ -111,6 +131,7 @@ public partial class AppShell : Shell
     internal async Task ShutdownAsync()
     {
         shuttingDown = true;
+        UiText.Changed -= RefreshLanguage;
         AppSecurity.Locked -= LockWorkspaces;
         AppSecurity.Unlocked -= RefreshBackgroundMonitoring;
         AppSecurity.DisconnectRequested -= CloseAllAsync;

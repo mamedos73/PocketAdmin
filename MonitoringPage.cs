@@ -93,7 +93,7 @@ internal sealed class MonitoringPage : ContentPage
             var rows = frame.Points;
             summary.Text = rows.Count == 0 ? UiText.Get("За выбранный период нет измерений.")
                 : UiText.Format("Мин. {0:0.##} {1}  ·  Макс. {2:0.##} {3}\nСреднее {4:0.##} {5} · измерений {6}", rows.Min(p => p.Minimum), unit, rows.Max(p => p.Maximum), unit, rows.Sum(p => p.Sum) / rows.Sum(p => p.Count), unit, rows.Sum(p => p.Count));
-            alerts.Text = string.Join("\n", history.Select(alert => $"{alert.Time.ToLocalTime():dd.MM HH:mm:ss} · {alert.Message}")
+            alerts.Text = string.Join("\n", history.Select(alert => $"{alert.Time.ToLocalTime():dd.MM HH:mm:ss} · {UiText.Relabel(alert.Message)}")
                 .DefaultIfEmpty(UiText.Get("Предупреждений пока нет.")));
         }
         catch (Exception) when (version == refreshVersion) { summary.Text = UiText.Get("Не удалось прочитать историю."); }

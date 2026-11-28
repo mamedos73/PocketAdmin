@@ -13,6 +13,7 @@ public sealed class AndroidMonitoringService : Service
     private const int StatusNotificationId = 8070;
     private string? stopReason;
     private static bool stopAfterStartup;
+    private static AndroidMonitoringService? runningService;
     private static string? requestedStop;
     private const string TraceTag = "PocketAdminDiag";
 
@@ -78,18 +79,12 @@ public sealed class AndroidMonitoringService : Service
 
         try
         {
-            EnsureChannels(this);
-            using var stopIntent = new Intent(this, typeof(AndroidMonitoringService)).SetAction("pocketadmin.monitoring.stop");
-            using var stop = PendingIntent.GetService(this, 0, stopIntent, PendingIntentFlags.Immutable);
-            using var openIntent = new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.SingleTop);
-            using var open = PendingIntent.GetActivity(this, 0, openIntent, PendingIntentFlags.Immutable);
-            using var builder = Build(this, StatusChannel, UiText.Get("PocketAdmin · мониторинг"), UiText.Get("Опрос подключённых серверов включён"));
-            using var action = new Notification.Action.Builder(null, UiText.Get("Остановить"), stop).Build();
-            using var notification = builder.SetOngoing(true).SetOnlyAlertOnce(true).SetContentIntent(open).AddAction(action).Build();
+            using var notification = CreateStatusNotification();
             if (OperatingSystem.IsAndroidVersionAtLeast(29))
                 StartForeground(StatusNotificationId, notification, ForegroundService.TypeDataSync);
             else
                 StartForeground(StatusNotificationId, notification);
+            runningService = this;
             Android.Util.Log.Info(TraceTag, "fgs.started:dataSync");
             MonitoringRuntime.SetBackground(true);
             if (stopAfterStartup)
@@ -106,6 +101,29 @@ public sealed class AndroidMonitoringService : Service
         return StartCommandResult.NotSticky;
     }
 
+    internal static void RefreshLanguage()
+    {
+        if (runningService is not { } service) return;
+        try
+        {
+            using var notification = service.CreateStatusNotification();
+            GetManager(service)?.Notify(StatusNotificationId, notification);
+        }
+        catch (Java.Lang.RuntimeException) { }
+    }
+
+    private Notification CreateStatusNotification()
+    {
+            EnsureChannels(this);
+            using var stopIntent = new Intent(this, typeof(AndroidMonitoringService)).SetAction("pocketadmin.monitoring.stop");
+            using var stop = PendingIntent.GetService(this, 0, stopIntent, PendingIntentFlags.Immutable);
+            using var openIntent = new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.SingleTop);
+            using var open = PendingIntent.GetActivity(this, 0, openIntent, PendingIntentFlags.Immutable);
+            using var builder = Build(this, StatusChannel, UiText.Get("PocketAdmin · мониторинг"), UiText.Get("Опрос подключённых серверов включён"));
+            using var action = new Notification.Action.Builder(null, UiText.Get("Остановить"), stop).Build();
+            return builder.SetOngoing(true).SetOnlyAlertOnce(true).SetContentIntent(open).AddAction(action).Build();
+    }
+
     public override void OnTimeout(int startId, ForegroundService fgsType)
     {
         stopReason = "Android остановил фоновую службу по лимиту времени.";
@@ -115,6 +133,7 @@ public sealed class AndroidMonitoringService : Service
 
     public override void OnDestroy()
     {
+        if (runningService == this) runningService = null;
         Android.Util.Log.Info(TraceTag, "fgs.destroyed");
         MonitoringRuntime.SetBackground(false, stopReason ?? requestedStop);
         requestedStop = null;

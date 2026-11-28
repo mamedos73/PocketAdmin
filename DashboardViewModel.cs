@@ -21,7 +21,7 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string MonitoringStatus => monitoringStatus;
+    public string MonitoringStatus => UiText.Relabel(monitoringStatus);
     public bool IsRefreshing => isRefreshing;
     public string CpuUsage => cpuPercent is double percent
         ? $"{percent:0.#}%"
