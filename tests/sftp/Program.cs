@@ -44,7 +44,7 @@ try
         await sftp.ConnectAsync(endpoint with { Fingerprint = "SHA256:wrong" }, key, null, token);
         throw new Exception("SFTP accepted a foreign host key.");
     }
-    catch (SshUserException failure) when (failure.Message.Contains("Отпечаток сервера SFTP")) { }
+    catch (SshTrustException) { }
 
     await Task.WhenAll(sftp.ConnectAsync(endpoint, key, null, token),
         ssh.ConnectAsync(endpoint, key, null, new Progress<string>()));
@@ -177,7 +177,7 @@ try
     Check((await systemd.ReadDetailsAsync(testUnit, token)).Unit is
         { ActiveState: "inactive", UnitFileState: "disabled" }, "returned fixture to original state");
     Check((await systemd.ReadJournalAsync(testUnit, token)).Contains("fixture journal"), "journal query and output");
-    Check((await systemd.ReadJournalAsync("bulk-journal.service", token)).EndsWith("[Вывод ограничен приложением]"),
+    Check((await systemd.ReadJournalAsync("bulk-journal.service", token)).EndsWith(UiText.Get("\n[Вывод ограничен приложением]"), StringComparison.Ordinal),
         "bounded journal");
     try
     {

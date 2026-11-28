@@ -1,4 +1,4 @@
-﻿namespace PocketAdmin;
+namespace PocketAdmin;
 
 internal sealed class PreferencesPage(ServersViewModel servers, Func<ServerWorkspace?> workspace) : ContentPage
 {
@@ -54,8 +54,9 @@ internal sealed class PreferencesPage(ServersViewModel servers, Func<ServerWorks
             Add("SSH и SFTP", Link("SSH-ключ", () => Open(new SettingsPage(selected.Dashboard))),
                 Link("Тест SSH", () => Open(new SshTestPage(selected.Dashboard))),
                 Link("Файлы", () => Shell.Current.GoToAsync("//files")));
-            Add("Фоновый мониторинг", Link("Настройки мониторинга", () => Open(new MonitoringPage(selected.Dashboard))));
-            Add("История и экспорт данных", Link("История и уведомления", () => Open(new MonitoringPage(selected.Dashboard))));
+            Add("Фоновый мониторинг", Link("Настройки мониторинга", () => Open(new MonitoringPage(selected.Dashboard, MonitoringSection.Background))));
+            Add("Уведомления", Link("Предупреждения", () => Open(new MonitoringPage(selected.Dashboard, MonitoringSection.Notifications))));
+            Add("История и экспорт данных", Link("История", () => Open(new MonitoringPage(selected.Dashboard, MonitoringSection.History))));
             Add("Диагностика", Link("Показать журнал подключения", () =>
                 DisplayAlertAsync(UiText.Get("Диагностика"),
                     string.IsNullOrWhiteSpace(selected.Dashboard.ConnectionLog)
@@ -64,7 +65,7 @@ internal sealed class PreferencesPage(ServersViewModel servers, Func<ServerWorks
         else
             body.Children.Add(new Label { Text = UiText.Get("Сначала выберите профиль сервера.") });
 #if ANDROID
-        Add("Уведомления", Link("Проверить разрешение уведомлений", async () =>
+        if (workspace() is null) Add("Уведомления", Link("Проверить разрешение уведомлений", async () =>
         {
             bool granted = await AndroidMonitoringService.RequestNotificationsAsync();
             if (AppSecurity.CanInteract)

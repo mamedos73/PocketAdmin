@@ -26,7 +26,7 @@
                     <Button Text="{local:Ui Key='Соединения при блокировке'}" Clicked="OpenConnectionPolicy" />
                 </VerticalStackLayout>
             </Border>
-            <Button Text="{local:Ui Key='История и уведомления'}" Clicked="OpenMonitoring" />
+            <Button Text="{local:Ui Key='История и экспорт данных'}" Clicked="OpenMonitoring" />
 
             <Border Style="{StaticResource DashboardCard}" Padding="16">
                 <VerticalStackLayout Spacing="9">

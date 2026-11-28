@@ -126,6 +126,7 @@ public static class UiText
         ["История"] = "History",
         ["Предупреждения"] = "Alerts",
         ["Настройки мониторинга"] = "Monitoring settings",
+        ["Интервал опроса должен быть целым числом от 5 до 120 секунд."] = "The polling interval must be a whole number from 5 to 120 seconds.",
         ["Показатель"] = "Metric",
         ["Интервал"] = "Interval",
         ["Экспорт CSV"] = "Export CSV",

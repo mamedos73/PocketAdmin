@@ -47,6 +47,18 @@ foreach (int seconds in SecurityOptions.Delays)
     if (seconds > 0) Check(!policy.Evaluate(options with { DelaySeconds = seconds }, seconds * 1000L - 1), $"grace before {seconds}s");
     Check(policy.Evaluate(options with { DelaySeconds = seconds }, seconds * 1000L), $"lock at {seconds}s");
 }
+foreach (int seconds in new[] { 5, 30, 60, 300 })
+{
+    var returning = new SecurityPolicy(false);
+    returning.Suspend(1000);
+    UiText.Select("ru");
+    UiText.Select("en");
+    returning.Evaluate(options with { DelaySeconds = 60 }, 1000L + seconds * 1000L);
+    returning.Resume();
+    Check(returning.Locked == (seconds >= 60) && returning.CanInteract == (seconds < 60),
+        $"return after {seconds}s with a 60s policy and locale changes");
+}
+UiText.Select("system");
 var disabled = new SecurityPolicy(false);
 disabled.Suspend(0);
 Check(!disabled.Evaluate(options with { Enabled = false }, 999999, true), "automatic lock disabled");

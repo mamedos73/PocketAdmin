@@ -104,6 +104,6 @@ public partial class MainPage : ContentPage
     private async void OpenMonitoring(object? sender, EventArgs args)
     {
         if (BindingContext is DashboardViewModel dashboard && Navigation.ModalStack.Count == 0)
-            await Navigation.PushModalAsync(new MonitoringPage(dashboard));
+            await Navigation.PushModalAsync(new MonitoringPage(dashboard, MonitoringSection.History));
     }
 }
