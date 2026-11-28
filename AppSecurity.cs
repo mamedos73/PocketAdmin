@@ -37,7 +37,7 @@ internal static class AppSecurity
     internal static void LockSessions() => Locked?.Invoke();
     internal static void UnlockSessions() => Unlocked?.Invoke();
 
-    internal static Task DisconnectAllAsync() => DisconnectAllAsync("Экстренное отключение по запросу пользователя.");
+    internal static Task DisconnectAllAsync() => DisconnectAllAsync(UiText.Get("Экстренное отключение по запросу пользователя."));
 
     internal static async Task DisconnectAllAsync(string reason)
     {

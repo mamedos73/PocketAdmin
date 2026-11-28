@@ -47,17 +47,17 @@ internal sealed partial class SystemdService(Func<IRemoteCommandSession> openSes
         if (result.ExitStatus != 0)
             throw ReadError(result);
         string text = CleanJournal(result.Output);
-        return text.Length == 0 ? "Журнал пуст или недоступен для текущего пользователя." :
-            result.Truncated ? text + "\n[Вывод ограничен приложением]" : text;
+        return text.Length == 0 ? UiText.Get("Журнал пуст или недоступен для текущего пользователя.") :
+            result.Truncated ? text + UiText.Get("\n[Вывод ограничен приложением]") : text;
     }
 
     public async Task ApplyAsync(string name, SystemdAction action, bool confirmed, CancellationToken token)
     {
         if (ReadOnly || !confirmed)
-            throw new SshUserException("Для изменения службы отключите режим чтения и подтвердите действие.");
+            throw new SshUserException(UiText.Get("Для изменения службы отключите режим чтения и подтвердите действие."));
         ValidateUnit(name);
         if (IsProtected(name))
-            throw new SshUserException("Управление этой службой заблокировано.");
+            throw new SshUserException(UiText.Get("Управление этой службой заблокировано."));
 
         string verb = action switch
         {
@@ -75,20 +75,20 @@ internal sealed partial class SystemdService(Func<IRemoteCommandSession> openSes
         string unit = Value(details, "Id");
         ValidateUnit(unit);
         if (Value(details, "LoadState") != "loaded")
-            throw new SshUserException("Изменение доступно только для загруженных определений служб.");
+            throw new SshUserException(UiText.Get("Изменение доступно только для загруженных определений служб."));
 
         bool install = action is SystemdAction.Enable or SystemdAction.Disable;
         if (!install)
         {
             if (action is SystemdAction.Start or SystemdAction.Restart && Value(details, "CanStart") != "yes" ||
                 action is SystemdAction.Stop or SystemdAction.Restart && Value(details, "CanStop") != "yes")
-                throw new SshUserException("Systemd запрещает ручное выполнение этой операции для службы.");
+                throw new SshUserException(UiText.Get("Systemd запрещает ручное выполнение этой операции для службы."));
         }
         else
         {
             string definition = await ReadAsync(session, Systemctl + "cat -- " + Quote(unit), 96 * 1024, token);
             if (HasInstallLinks(definition))
-                throw new SshUserException("Автозапуск этой службы связан с другими юнитами. Изменение заблокировано.");
+                throw new SshUserException(UiText.Get("Автозапуск этой службы связан с другими юнитами. Изменение заблокировано."));
         }
 
         string policy = install ? "org.freedesktop.systemd1.manage-unit-files" : "org.freedesktop.systemd1.manage-units";
@@ -101,9 +101,9 @@ internal sealed partial class SystemdService(Func<IRemoteCommandSession> openSes
             Quote(unit) + " --detail verb " + Quote(verb);
         var access = await session.ExecuteAsync(Environment + permission, ReadTimeout, 4096, token);
         if (access.ExitStatus != 0)
-            throw new SshUserException("Для действия нет подтверждённых полномочий. Ubuntu должна разрешать его текущему пользователю без запроса пароля.");
+            throw new SshUserException(UiText.Get("Для действия нет подтверждённых полномочий. Ubuntu должна разрешать его текущему пользователю без запроса пароля."));
         if (ReadOnly)
-            throw new SshUserException("Режим только для чтения снова включён.");
+            throw new SshUserException(UiText.Get("Режим только для чтения снова включён."));
 
         // Фактические полномочия повторно проверяет systemd. Команда содержит только известный глагол и проверенный юнит.
         var result = await session.ExecuteAsync(Environment + Systemctl +
@@ -156,11 +156,11 @@ internal sealed partial class SystemdService(Func<IRemoteCommandSession> openSes
         if (IsProtected(requested) || IsProtected(Value(details, "Id")) ||
             new[] { "Names", "FragmentPath", "SourcePath", "DropInPaths" }.Any(
                 field => Fields(Value(details, field)).Any(IsProtected)))
-            return "Управление критической службой или её псевдонимом заблокировано.";
+            return UiText.Get("Управление критической службой или её псевдонимом заблокировано.");
         if (new[] { "Conflicts", "ConflictedBy", "Requires", "Wants", "BindsTo", "RequiredBy", "RequisiteOf",
             "BoundBy", "ConsistsOf", "PropagatesStopTo", "OnFailure", "OnSuccess" }.Any(
             field => Fields(Value(details, field)).Any(IsProtected)))
-            return "Операция затрагивает зависимость критического юнита.";
+            return UiText.Get("Операция затрагивает зависимость критического юнита.");
         return null;
     }
 
@@ -187,24 +187,24 @@ internal sealed partial class SystemdService(Func<IRemoteCommandSession> openSes
         if (result.ExitStatus != 0)
             throw ReadError(result);
         if (result.Truncated)
-            throw new SshUserException("Ответ systemd превышает ограничение приложения.");
+            throw new SshUserException(UiText.Get("Ответ systemd превышает ограничение приложения."));
         return result.Output;
     }
 
     private static SshUserException ReadError(RemoteCommandResult result) => new(
         result.Error.Contains("permission", StringComparison.OrdinalIgnoreCase) ||
         result.Error.Contains("access denied", StringComparison.OrdinalIgnoreCase)
-            ? "Недостаточно прав для чтения systemd или журнала."
-            : result.ExitStatus == 127 ? "На сервере отсутствует systemctl или journalctl."
-            : "Сервер не вернул данные systemd. Проверьте, что systemd запущен.");
+            ? UiText.Get("Недостаточно прав для чтения systemd или журнала.")
+            : result.ExitStatus == 127 ? UiText.Get("На сервере отсутствует systemctl или journalctl.")
+            : UiText.Get("Сервер не вернул данные systemd. Проверьте, что systemd запущен."));
 
     private static SshUserException ChangeError(RemoteCommandResult result) => new(
         result.Error.Contains("authentication", StringComparison.OrdinalIgnoreCase) ||
         result.Error.Contains("access denied", StringComparison.OrdinalIgnoreCase) ||
         result.Error.Contains("permission", StringComparison.OrdinalIgnoreCase)
-            ? "Systemd отклонил действие по правам доступа."
-            : result.Error.Contains("masked", StringComparison.OrdinalIgnoreCase) ? "Служба замаскирована в systemd."
-            : "Systemd не выполнил действие. Проверьте состояние и журнал службы.");
+            ? UiText.Get("Systemd отклонил действие по правам доступа.")
+            : result.Error.Contains("masked", StringComparison.OrdinalIgnoreCase) ? UiText.Get("Служба замаскирована в systemd.")
+            : UiText.Get("Systemd не выполнил действие. Проверьте состояние и журнал службы."));
 
     private static string CleanJournal(string text) => new(text.Where(c =>
         !char.IsControl(c) || c is '\n' or '\t').ToArray());
@@ -222,7 +222,7 @@ internal sealed partial class SystemdService(Func<IRemoteCommandSession> openSes
     private static void ValidateUnit(string name)
     {
         if (!ValidUnit(name))
-            throw new SshUserException("Имя службы не соответствует формату systemd.");
+            throw new SshUserException(UiText.Get("Имя службы не соответствует формату systemd."));
     }
     private static string Quote(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 

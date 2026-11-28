@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Security.Cryptography;
 
 namespace PocketAdmin;
@@ -15,7 +15,12 @@ public sealed partial class DashboardViewModel
         serverInfo = null;
         telemetryTimeouts = 0;
         AddConnectionLog(reason);
-        ResetTelemetry(reconnectAllowed ? "Попробуем восстановить SSH." : "Для восстановления подключитесь вручную.");
+        if (Connectivity.Current.NetworkAccess == NetworkAccess.None)
+            AddConnectionLog(UiText.Get("Android не видит доступной сети."));
+#if ANDROID
+        Android.Util.Log.Info("PocketAdminDiag", "ssh.transport_lost:" + Connectivity.Current.NetworkAccess);
+#endif
+        ResetTelemetry(reconnectAllowed ? UiText.Get("Попробуем восстановить SSH.") : UiText.Get("Для восстановления подключитесь вручную."));
         ShowConnectionError(reason);
         RefreshSession();
         await ssh.DisconnectAsync();
@@ -45,7 +50,7 @@ public sealed partial class DashboardViewModel
             reconnectAttempt = 0;
             lastReconnectAttempt = 0;
             SetConnectionStatus(UiText.Get("Подключено по SSH"));
-            AddConnectionLog("SSH восстановлен автоматически. Терминал нужно открыть заново.");
+            AddConnectionLog(UiText.Get("SSH восстановлен автоматически. Терминал нужно открыть заново."));
             RecordConnection();
             RefreshSession();
             await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshConnect, AuditOutcome.Success);
@@ -59,10 +64,10 @@ public sealed partial class DashboardViewModel
         {
             if (reconnectAttempt >= 5 || error is SshTrustException or SshLoginException)
                 reconnectAllowed = false;
-            var message = error is SshUserException user ? user.Message : "Автоматическое подключение завершилось ошибкой.";
+            var message = error is SshUserException user ? user.Message : UiText.Get("Автоматическое подключение завершилось ошибкой.");
             AddConnectionLog(message);
-            SetConnectionStatus(reconnectAllowed ? "SSH недоступен. Повторим подключение." :
-                "Автовосстановление остановлено. Подключитесь вручную.");
+            SetConnectionStatus(reconnectAllowed ? UiText.Get("SSH недоступен. Повторим подключение.") :
+                UiText.Get("Автовосстановление остановлено. Подключитесь вручную."));
             await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshConnect, AuditOutcome.Failed);
         }
         finally

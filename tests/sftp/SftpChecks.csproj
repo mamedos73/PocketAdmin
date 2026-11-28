@@ -7,6 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
-    <Compile Include="../../ISshService.cs;../../SshService.cs;../../UbuntuTelemetry.cs;../../ExtendedTelemetry.cs;../../ISftpService.cs;../../SftpService.cs;../../RemoteFileFormats.cs;../../RemoteCommandSession.cs;../../ISystemdService.cs;../../SystemdService.cs" />
+    <Compile Include="../../ISshService.cs;../../SshService.cs;../../UiText.cs;../../UbuntuTelemetry.cs;../../ExtendedTelemetry.cs;../../ISftpService.cs;../../SftpService.cs;../../RemoteFileFormats.cs;../../RemoteCommandSession.cs;../../ISystemdService.cs;../../SystemdService.cs" />
   </ItemGroup>
 </Project>

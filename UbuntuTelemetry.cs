@@ -134,8 +134,8 @@ internal static partial class UbuntuTelemetry
             bool hasCapacity = ulong.TryParse(match.Groups["size"].Value, out ulong size)
                 && size > 0;
             string usage = hasCapacity && ulong.TryParse(match.Groups["used"].Value, out ulong used)
-                ? $"{FormatSize(used)} из {FormatSize(size)} · {match.Groups["percent"].Value}"
-                : "Ёмкость не указана";
+                ? UiText.Format("{0} из {1} · {2}", FormatSize(used), FormatSize(size), match.Groups["percent"].Value)
+                : UiText.Get("Ёмкость не указана");
             // В расширенном режиме видны также системные и виртуальные точки монтирования.
             bool technical = !hasCapacity || type is "tmpfs" or "devtmpfs" or "squashfs"
                 or "proc" or "sysfs" or "devpts" or "ramfs";
@@ -168,19 +168,19 @@ internal static partial class UbuntuTelemetry
     private static MonitoredService ParseService(string name, string unit, IReadOnlyList<string> lines)
     {
         if (lines.Contains("LoadState=not-found"))
-            return new MonitoredService(name, unit, "Служба не найдена", false);
+            return new MonitoredService(name, unit, UiText.Get("Служба не найдена"), false);
 
         string? state = lines.FirstOrDefault(line => line.StartsWith("ActiveState=", StringComparison.Ordinal))?[12..];
         return new MonitoredService(name, unit, state switch
         {
-            "active" => "Работает",
-            "inactive" => "Остановлена",
-            "failed" => "Сбой",
-            "activating" => "Запускается",
-            "deactivating" => "Останавливается",
-            "reloading" => "Перезагружается",
-            "maintenance" => "Обслуживание",
-            _ => "Состояние недоступно"
+            "active" => UiText.Get("Работает"),
+            "inactive" => UiText.Get("Остановлена"),
+            "failed" => UiText.Get("Сбой"),
+            "activating" => UiText.Get("Запускается"),
+            "deactivating" => UiText.Get("Останавливается"),
+            "reloading" => UiText.Get("Перезагружается"),
+            "maintenance" => UiText.Get("Обслуживание"),
+            _ => UiText.Get("Состояние недоступно")
         }, state == "active", state);
     }
 
@@ -197,10 +197,10 @@ internal static partial class UbuntuTelemetry
 
     internal static string FormatSize(ulong kiB) => kiB switch
     {
-        >= 1073741824 => $"{kiB / 1073741824d:0.#} ТиБ",
-        >= 1048576 => $"{kiB / 1048576d:0.#} ГиБ",
-        >= 1024 => $"{kiB / 1024d:0.#} МиБ",
-        _ => $"{kiB} КиБ"
+        >= 1073741824 => UiText.Format("{0:0.#} ТиБ", kiB / 1073741824d),
+        >= 1048576 => UiText.Format("{0:0.#} ГиБ", kiB / 1048576d),
+        >= 1024 => UiText.Format("{0:0.#} МиБ", kiB / 1024d),
+        _ => UiText.Format("{0} КиБ", kiB)
     };
 
     [GeneratedRegex(@"^(?<device>.+?)\s+(?<type>\S+)\s+(?<size>\d+|-)\s+(?<used>\d+|-)\s+(?:-?\d+|-)\s+(?<percent>\d+%|-)\s+(?<mount>.+)$",

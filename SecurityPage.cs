@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 
 namespace PocketAdmin;
 
@@ -43,10 +43,10 @@ internal sealed class SecurityPage : ContentPage
         foreach (var view in new View[] { Toggle(UiText.Get("Блокировка приложения"), enabled), delay,
             Toggle(UiText.Get("Блокировать при выключении экрана"), screenOff),
             Toggle(UiText.Get("Запретить снимки экрана"), secureScreens), Toggle(UiText.Get("Отключать соединения при блокировке"), disconnect),
-            LabelFor("При сохранённых соединениях фоновый опрос доступен только по ранее включённой политике мониторинга."),
+            LabelFor(UiText.Get("При сохранённых соединениях фоновый опрос доступен только по ранее включённой политике мониторинга.")),
             ButtonFor(UiText.Get("Сохранить настройки защиты"), SaveAsync), ButtonFor(UiText.Get("Заблокировать приложение"), LockAsync),
             ButtonFor(UiText.Get("Экстренно отключить все соединения"), DisconnectAsync), status, Header(UiText.Get("Журнал действий")),
-            LabelFor("Локальный журнал хранится 30 дней, до 10 000 записей. Он может быть изменён при доступе к данным приложения."),
+            LabelFor(UiText.Get("Локальный журнал хранится 30 дней, до 10 000 записей. Он может быть изменён при доступе к данным приложения.")),
             server, period, action,
             ButtonFor(UiText.Get("Обновить журнал"), ReloadAsync), ButtonFor(UiText.Get("Экспорт обезличенного журнала"), ExportAsync), records })
             content.Children.Add(view);
@@ -89,7 +89,7 @@ internal sealed class SecurityPage : ContentPage
             records.Text = string.Join("\n", entries.Select(entry =>
                 $"{entry.Time.ToLocalTime():dd.MM HH:mm:ss} · {ServerName(entry.Server)} · {SecurityViewModel.Caption(entry.Action)} · {SecurityViewModel.Status(entry.Outcome)}")
                 .DefaultIfEmpty(UiText.Get("За выбранный период записей нет.")));
-            if (AuditRuntime.Unavailable) status.Text = "Недавняя запись журнала не была сохранена.";
+            if (AuditRuntime.Unavailable) status.Text = UiText.Get("Недавняя запись журнала не была сохранена.");
         }
         catch (Exception) { if (version == generation) records.Text = UiText.Get("Не удалось прочитать журнал."); }
     }
@@ -99,9 +99,9 @@ internal sealed class SecurityPage : ContentPage
 
     private async Task SaveAsync()
     {
-        if (!await AuditRuntime.AuthorizeAsync(null, AuditAction.PolicyChange, "Подтвердите изменение настроек защиты"))
+        if (!await AuditRuntime.AuthorizeAsync(null, AuditAction.PolicyChange, UiText.Get("Подтвердите изменение настроек защиты")))
         {
-            status.Text = "Настройки не изменены. Требуется проверка устройства.";
+            status.Text = UiText.Get("Настройки не изменены. Требуется проверка устройства.");
             return;
         }
         var next = new SecurityOptions(enabled.IsToggled, SecurityOptions.Delays[Math.Max(0, delay.SelectedIndex)],
@@ -120,21 +120,21 @@ internal sealed class SecurityPage : ContentPage
         if (Platform.CurrentActivity is MainActivity { Security: { CanAuthenticate: true } security })
             security.LockNow();
         else
-            status.Text = "На устройстве требуется системный код блокировки.";
+            status.Text = UiText.Get("На устройстве требуется системный код блокировки.");
 #endif
         return Task.CompletedTask;
     }
 
     private async Task DisconnectAsync()
     {
-        if (!await DisplayAlertAsync("Закрыть все соединения?", "Передачи и терминалы будут остановлены.", UiText.Get("Отключить"), UiText.Get("Отмена")))
+        if (!await DisplayAlertAsync(UiText.Get("Закрыть все соединения?"), UiText.Get("Передачи и терминалы будут остановлены."), UiText.Get("Отключить"), UiText.Get("Отмена")))
             return;
         try
         {
             await AuditRuntime.TrackAsync(null, AuditAction.EmergencyDisconnect, AppSecurity.DisconnectAllAsync);
             status.Text = UiText.Get("Соединения закрыты.");
         }
-        catch (Exception) { status.Text = "Закрытие всех соединений не подтверждено."; }
+        catch (Exception) { status.Text = UiText.Get("Закрытие всех соединений не подтверждено."); }
     }
 
     private async Task ExportAsync()
@@ -142,7 +142,7 @@ internal sealed class SecurityPage : ContentPage
 #if ANDROID
         try
         {
-            if (!await AppSecurity.ConfirmAsync("Подтвердите экспорт журнала") ||
+            if (!await AppSecurity.ConfirmAsync(UiText.Get("Подтвердите экспорт журнала")) ||
                 Platform.CurrentActivity is not MainActivity activity ||
                 await activity.ChooseTransferDocumentAsync("PocketAdmin-audit.json", "application/json") is not { } document)
                 return;

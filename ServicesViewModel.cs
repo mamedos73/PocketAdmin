@@ -18,7 +18,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
     private bool foreground = true;
     private CancellationTokenSource? polling;
     private CancellationTokenSource? pageReads;
-    private string status = "Подключитесь по SSH на вкладке «Обзор».";
+    private string status = UiText.Get("Подключитесь по SSH на вкладке «Обзор».");
     private SystemdDetails? details;
     private string journal = "";
 
@@ -104,7 +104,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
     {
         units = await service.ListAsync(token);
         FilterUnits();
-        SetStatus($"Служб: {units.Count} · {DateTime.Now:HH:mm:ss}");
+        SetStatus(UiText.Format("Служб: {0} · {1:HH:mm:ss}", units.Count, DateTime.Now));
     }, token);
 
     internal void CloseDetails()
@@ -125,7 +125,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
     internal Task RefreshDetailsAsync(string name) => RunDetailReadAsync(async token =>
     {
         details = await service.ReadDetailsAsync(name, token);
-        SetStatus("Состояние службы обновлено.");
+        SetStatus(UiText.Get("Состояние службы обновлено."));
         UpdateDetails();
     });
 
@@ -133,17 +133,17 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
     {
         journal = await service.ReadJournalAsync(name, token);
         Notify(nameof(Journal));
-        SetStatus("Журнал обновлён.");
+        SetStatus(UiText.Get("Журнал обновлён."));
     });
 
     internal Task ChangeAsync(string name, SystemdAction action, bool confirmed) => RunAsync(async () =>
     {
         var kind = AuditAction.SystemdStart + (int)action;
-        if (!confirmed || !await AuditRuntime.AuthorizeAsync(profileId, kind, "Подтвердите изменение службы Linux"))
+        if (!confirmed || !await AuditRuntime.AuthorizeAsync(profileId, kind, UiText.Get("Подтвердите изменение службы Linux")))
             return;
         AppSecurity.Demand();
         await AuditRuntime.TrackAsync(profileId, kind, () => service.ApplyAsync(name, action, confirmed, CancellationToken.None));
-        SetStatus("Systemd подтвердил действие.");
+        SetStatus(UiText.Get("Systemd подтвердил действие."));
         try
         {
             details = await service.ReadDetailsAsync(name, CancellationToken.None);
@@ -151,7 +151,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
         }
         catch (Exception)
         {
-            SetStatus("Действие выполнено. Обновите состояние службы вручную.");
+            SetStatus(UiText.Get("Действие выполнено. Обновите состояние службы вручную."));
         }
     });
 
@@ -174,7 +174,7 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
             ReadOnly = true;
             units = [];
             FilterUnits();
-            SetStatus("Подключитесь по SSH на вкладке «Обзор».");
+            SetStatus(UiText.Get("Подключитесь по SSH на вкладке «Обзор»."));
             return;
         }
         busy = true;
@@ -184,14 +184,14 @@ internal sealed class ServicesViewModel(ISystemdService service, string profileN
         catch (SshUserException error) { SetStatus(error.Message); }
         catch (SshOperationTimeoutException)
         {
-            SetStatus("Истекло время операции. Обновите состояние перед повторным действием.");
+            SetStatus(UiText.Get("Истекло время операции. Обновите состояние перед повторным действием."));
         }
         catch (Exception)
         {
             if (!service.IsConnected)
                 ReadOnly = true;
             // Ответы сервера не записываются в журнал приложения.
-            SetStatus(service.IsConnected ? "Не удалось получить ответ systemd." : "SSH-соединение недоступно.");
+            SetStatus(service.IsConnected ? UiText.Get("Не удалось получить ответ systemd.") : UiText.Get("SSH-соединение недоступно."));
         }
         finally
         {

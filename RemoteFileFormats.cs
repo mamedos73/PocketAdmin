@@ -8,7 +8,7 @@ internal static class RemotePath
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (name.Any(char.IsControl))
-            throw new SshUserException("Путь содержит управляющие символы.");
+            throw new SshUserException(UiText.Get("Путь содержит управляющие символы."));
         var parts = new List<string>();
         string input = name.StartsWith('/') ? name : directory.TrimEnd('/') + "/" + name;
         foreach (string part in input.Split('/', StringSplitOptions.RemoveEmptyEntries))
@@ -31,7 +31,7 @@ internal static class RemotePath
     internal static string Child(string directory, string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.Contains('/') || name.Any(char.IsControl))
-            throw new SshUserException("Введите имя без «/» и управляющих символов.");
+            throw new SshUserException(UiText.Get("Введите имя без «/» и управляющих символов."));
         return directory.TrimEnd('/') + "/" + name;
     }
 }
@@ -77,7 +77,7 @@ internal static class RemoteTextFormat
             }
             catch (DecoderFallbackException) { break; }
         }
-        throw new SshUserException("Для просмотра нужен текст UTF-8 или UTF-16 с BOM.");
+        throw new SshUserException(UiText.Get("Для просмотра нужен текст UTF-8 или UTF-16 с BOM."));
     }
 
     internal static byte[] Encode(string text, TextEncodingKind kind)
@@ -85,7 +85,7 @@ internal static class RemoteTextFormat
         var encoding = Encodings[(int)kind];
         int length = encoding.GetByteCount(text) + encoding.Preamble.Length;
         if (length > Limit)
-            throw new SshUserException("Текстовый редактор поддерживает файлы до 1 МиБ.");
+            throw new SshUserException(UiText.Get("Текстовый редактор поддерживает файлы до 1 МиБ."));
         byte[] bytes = new byte[length];
         encoding.Preamble.CopyTo(bytes);
         encoding.GetBytes(text, bytes.AsSpan(encoding.Preamble.Length));

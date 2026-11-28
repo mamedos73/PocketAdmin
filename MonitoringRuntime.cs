@@ -9,7 +9,8 @@ internal static class MonitoringRuntime
     internal static event Action? BackgroundChanged;
     internal static bool BackgroundRunning { get; private set; }
     internal static bool BackgroundStarting { get; private set; }
-    internal static string BackgroundStatus { get; private set; } = "Фоновый мониторинг выключен.";
+    internal static string BackgroundStatus => UiText.Get(backgroundStatus);
+    private static string backgroundStatus = Preferences.Default.Get("monitor-last-stop", "Фоновый мониторинг выключен.");
 
     internal static MonitoringOptions Load(Guid id)
     {
@@ -26,7 +27,7 @@ internal static class MonitoringRuntime
     internal static void StartPending()
     {
         BackgroundStarting = true;
-        BackgroundStatus = "Android запускает фоновую службу…";
+        backgroundStatus = "Android запускает фоновую службу…";
         BackgroundChanged?.Invoke();
     }
 
@@ -34,7 +35,8 @@ internal static class MonitoringRuntime
     {
         BackgroundStarting = false;
         BackgroundRunning = running;
-        BackgroundStatus = status ?? (running ? "Фоновая служба Android работает." : "Фоновый мониторинг выключен.");
+        backgroundStatus = status ?? (running ? "Фоновая служба Android работает." : "Фоновый мониторинг выключен.");
+        if (!running) Preferences.Default.Set("monitor-last-stop", backgroundStatus);
         BackgroundChanged?.Invoke();
     }
 
@@ -42,7 +44,17 @@ internal static class MonitoringRuntime
     {
 #if ANDROID
         foreach (var alert in alerts)
-            AndroidMonitoringService.Notify(alert, server);
+        {
+            string key = "monitor-alert-" + server.ToString("N") + "-" + alert.Code;
+            long now = alert.Time.ToUnixTimeSeconds();
+            long previous = Preferences.Default.Get(key, 0L);
+            if (MonitoringAlert.IsDuplicate(now, previous)) continue;
+            if (!AndroidMonitoringService.Notify(alert, server)) continue;
+            Preferences.Default.Set(key, now);
+            if (alert.Code is "ssh-down" or "ssh-up")
+                Preferences.Default.Remove("monitor-alert-" + server.ToString("N") + "-" +
+                    (alert.Code == "ssh-down" ? "ssh-up" : "ssh-down"));
+        }
 #endif
     }
 

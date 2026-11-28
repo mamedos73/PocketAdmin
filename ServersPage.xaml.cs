@@ -55,10 +55,10 @@ public partial class ServersPage : ContentPage
         var profile = card.Profile;
         try
         {
-            string? action = await DisplayActionSheetAsync(profile.Name, "Закрыть", null,
-                "Выбрать", "Редактировать", "Дублировать", "SSH-ключ", "Проверить доступность",
-                "Проверить отпечаток", "Тест SSH", "Закрыть сеанс", "Удалить профиль");
-            switch (action)
+            string? action = await DisplayActionSheetAsync(profile.Name, UiText.Get("Закрыть"), null,
+                UiText.Get("Выбрать"), UiText.Get("Редактировать"), UiText.Get("Дублировать"), UiText.Get("SSH-ключ"), UiText.Get("Проверить доступность"),
+                UiText.Get("Проверить отпечаток"), UiText.Get("Тест SSH"), UiText.Get("Закрыть сеанс"), UiText.Get("Удалить профиль"));
+            switch (UiText.MatchAction(action, "Выбрать", "Редактировать", "Дублировать", "SSH-ключ", "Проверить доступность", "Проверить отпечаток", "Тест SSH", "Закрыть сеанс", "Удалить профиль"))
             {
                 case "Выбрать": await model.SelectAsync(profile); break;
                 case "Редактировать": await EditAsync(profile); break;
@@ -68,21 +68,21 @@ public partial class ServersPage : ContentPage
                     break;
                 case "Проверить доступность": await model.ProbeAsync(profile); break;
                 case "Проверить отпечаток":
-                    await model.VerifyAsync(profile, observed => DisplayAlertAsync("Проверка отпечатка Ed25519",
-                        $"{profile.Address}\nПолучен: {observed}\nСохранён: {(profile.Fingerprint.Length == 0 ? "—" : profile.Fingerprint)}\n" +
-                        "Подтвердите только после сверки по независимому доверенному каналу.",
-                        "Доверять", "Отмена"));
+                    await model.VerifyAsync(profile, observed => DisplayAlertAsync(UiText.Get("Проверка отпечатка Ed25519"),
+                        UiText.Format("{0}\nПолучен: {1}\nСохранён: {2}\n", profile.Address, observed, (profile.Fingerprint.Length == 0 ? "—" : profile.Fingerprint)) +
+                        UiText.Get("Подтвердите только после сверки по независимому доверенному каналу."),
+                        UiText.Get("Доверять"), UiText.Get("Отмена")));
                     break;
                 case "Тест SSH":
                     await model.ShowSessionAsync(profile, workspace => Navigation.PushModalAsync(new SshTestPage(workspace.Dashboard)));
                     break;
                 case "Закрыть сеанс":
-                    if (await DisplayAlertAsync("Закрыть сеанс?", $"Подключения и передачи «{profile.Name}» завершатся.", "Закрыть", "Отмена"))
+                    if (await DisplayAlertAsync(UiText.Get("Закрыть сеанс?"), UiText.Format("Подключения и передачи «{0}» завершатся.", profile.Name), UiText.Get("Закрыть"), UiText.Get("Отмена")))
                         await model.CloseAsync(profile.Id);
                     break;
                 case "Удалить профиль":
-                    if (await DisplayAlertAsync("Удалить профиль?", $"«{profile.Name}»: сеансы будут закрыты, ключ профиля удалён.",
-                        "Удалить", "Отмена"))
+                    if (await DisplayAlertAsync(UiText.Get("Удалить профиль?"), UiText.Format("«{0}»: сеансы будут закрыты, ключ профиля удалён.", profile.Name),
+                        UiText.Get("Удалить"), UiText.Get("Отмена")))
                         await model.RemoveAsync(profile.Id);
                     break;
             }
@@ -106,7 +106,7 @@ public partial class ServersPage : ContentPage
         var buffer = new char[ServerProfileService.MaximumJsonLength + 1];
         int length = await reader.ReadBlockAsync(buffer.AsMemory());
         if (length > ServerProfileService.MaximumJsonLength)
-            throw new SshUserException("JSON превышает допустимый размер.");
+            throw new SshUserException(UiText.Get("JSON превышает допустимый размер."));
         return new string(buffer, 0, length);
     });
 
@@ -137,13 +137,13 @@ internal sealed class ProfileEditorPage : ContentPage
             Placeholder = label, Text = value, Keyboard = keyboard ?? Keyboard.Default,
             IsSpellCheckEnabled = false, IsTextPredictionEnabled = false
         };
-        var name = Field("Название", profile.Name);
-        var host = Field("IPv4, IPv6 или DNS-имя", profile.Host);
-        var port = Field("SSH-порт", profile.Port.ToString(CultureInfo.InvariantCulture), Keyboard.Numeric);
-        var user = Field("Пользователь SSH", profile.User);
-        var fingerprint = Field("Отпечаток Ed25519 (SHA256:…)", profile.Fingerprint);
-        var submit = new Button { Text = "Сохранить" };
-        var cancel = new Button { Text = "Отмена" };
+        var name = Field(UiText.Get("Название"), profile.Name);
+        var host = Field(UiText.Get("IPv4, IPv6 или DNS-имя"), profile.Host);
+        var port = Field(UiText.Get("SSH-порт"), profile.Port.ToString(CultureInfo.InvariantCulture), Keyboard.Numeric);
+        var user = Field(UiText.Get("Пользователь SSH"), profile.User);
+        var fingerprint = Field(UiText.Get("Отпечаток Ed25519 (SHA256:…)"), profile.Fingerprint);
+        var submit = new Button { Text = UiText.Get("Сохранить") };
+        var cancel = new Button { Text = UiText.Get("Отмена") };
         var status = new Label { TextColor = Color.FromArgb("#F2BA7A") };
         cancel.Clicked += async (_, _) => await Navigation.PopModalAsync();
         submit.Clicked += async (_, _) =>
@@ -172,9 +172,9 @@ internal sealed class ProfileEditorPage : ContentPage
             {
                 Padding = 16, Spacing = 8, Children =
                 {
-                    new Label { Text = "Профиль сервера", TextColor = Colors.White, FontSize = 20 },
+                    new Label { Text = UiText.Get("Профиль сервера"), TextColor = Colors.White, FontSize = 20 },
                     name, host, port, user, fingerprint,
-                    new Label { Text = "Изменение профиля закрывает его открытые подключения. После смены адреса или порта подтвердите отпечаток заново.", TextColor = Color.FromArgb("#B1BDD0") },
+                    new Label { Text = UiText.Get("Изменение профиля закрывает его открытые подключения. После смены адреса или порта подтвердите отпечаток заново."), TextColor = Color.FromArgb("#B1BDD0") },
                     status, submit, cancel
                 }
             }
@@ -189,7 +189,7 @@ internal sealed class SshTestPage : ContentPage
         SafeAreaEdges = SafeAreaEdges.All;
         BackgroundColor = Color.FromArgb("#0C121C");
         BindingContext = dashboard;
-        var phrase = new Entry { Placeholder = "Парольная фраза, если есть", IsPassword = true, IsTextPredictionEnabled = false };
+        var phrase = new Entry { Placeholder = UiText.Get("Парольная фраза, если есть"), IsPassword = true, IsTextPredictionEnabled = false };
 #if ANDROID
         phrase.HandlerChanged += (_, _) =>
         {
@@ -201,8 +201,8 @@ internal sealed class SshTestPage : ContentPage
             }
         };
 #endif
-        var run = new Button { Text = "Выполнить тест SSH" };
-        var close = new Button { Text = "Закрыть" };
+        var run = new Button { Text = UiText.Get("Выполнить тест SSH") };
+        var close = new Button { Text = UiText.Get("Закрыть") };
         var result = new Label { TextColor = Colors.White };
         var log = new Label { TextColor = Color.FromArgb("#B1BDD0") };
         result.SetBinding(Label.TextProperty, nameof(DashboardViewModel.ConnectionStatus));

@@ -6,6 +6,6 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.5" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
-    <Compile Include="../../SecurityPolicy.cs;../../UiText.cs;../../AuditService.cs" />
+    <Compile Include="../../SecurityPolicy.cs;../../BackNavigationPolicy.cs;../../UiText.cs;../../AuditService.cs" />
   </ItemGroup>
 </Project>

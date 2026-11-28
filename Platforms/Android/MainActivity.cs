@@ -8,6 +8,8 @@ namespace PocketAdmin;
 [Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true, LaunchMode = LaunchMode.SingleTop, WindowSoftInputMode = Android.Views.SoftInput.AdjustResize, ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density)]
 public class MainActivity : MauiAppCompatActivity
 {
+    private BackgroundBackCallback? backCallback;
+
     internal AndroidAppSecurity Security { get; private set; } = null!;
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -15,6 +17,8 @@ public class MainActivity : MauiAppCompatActivity
         Security = new AndroidAppSecurity(this);
         Security.Attach();
         base.OnCreate(savedInstanceState);
+        backCallback = new BackgroundBackCallback(this);
+        OnBackPressedDispatcher.AddCallback(this, backCallback);
     }
 
     protected override void OnResume()
@@ -34,6 +38,33 @@ public class MainActivity : MauiAppCompatActivity
     {
         Security.Stop();
         base.OnStop();
+    }
+
+    private bool TryMoveRootTaskToBackground()
+    {
+        var shell = Microsoft.Maui.Controls.Application.Current?.Windows
+            .FirstOrDefault(window => window.Handler?.PlatformView == this)?.Page as AppShell;
+        if (shell is null ||
+            !BackNavigationPolicy.ShouldBackground(MonitoringRuntime.BackgroundRunning,
+                AppSecurity.CanInteract, AppSecurity.AllowsBackgroundTransport,
+                shell.Navigation.ModalStack.Count, shell.Navigation.NavigationStack.Count))
+            return false;
+        // MoveTaskToBack оставляет окно и рабочие пространства живыми. OnStop сохраняет политику блокировки.
+        bool backgrounded = MoveTaskToBack(true);
+        if (backgrounded) Android.Util.Log.Info("PocketAdminDiag", "back.root.backgrounded");
+        return backgrounded;
+    }
+
+    private sealed class BackgroundBackCallback(MainActivity activity) : AndroidX.Activity.OnBackPressedCallback(true)
+    {
+        public override void HandleOnBackPressed()
+        {
+            if (activity.TryMoveRootTaskToBackground()) return;
+            // Передаём вложенную навигацию и выход без фоновой службы существующему обработчику MAUI.
+            Enabled = false;
+            try { activity.OnBackPressedDispatcher.OnBackPressed(); }
+            finally { Enabled = true; }
+        }
     }
 
     private const int KeyPickerRequest = 4201;
@@ -81,7 +112,7 @@ public class MainActivity : MauiAppCompatActivity
                 return null;
             AppSecurity.Demand();
             // Открываем поток после разблокировки. Ключ не копируется в кэш.
-            return ContentResolver?.OpenInputStream(result) ?? throw new IOException("Не удалось открыть выбранный файл.");
+            return ContentResolver?.OpenInputStream(result) ?? throw new IOException(UiText.Get("Не удалось открыть выбранный файл."));
         }
         finally
         {
@@ -104,6 +135,9 @@ public class MainActivity : MauiAppCompatActivity
 
     protected override void OnDestroy()
     {
+        backCallback?.Remove();
+        backCallback?.Dispose();
+        backCallback = null;
         Security.Dispose();
         keyPicker?.TrySetResult(null);
         transferPicker?.TrySetResult(null);

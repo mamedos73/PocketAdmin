@@ -7,6 +7,12 @@ static void Check(bool value, string label)
     Console.WriteLine("PASS " + label);
 }
 
+Check(BackNavigationPolicy.ShouldBackground(true, true, true, 0, 1), "root Back backgrounds only with active monitoring");
+Check(!BackNavigationPolicy.ShouldBackground(true, true, true, 1, 1) &&
+    !BackNavigationPolicy.ShouldBackground(true, true, true, 0, 2), "nested Back stays with normal navigation");
+Check(!BackNavigationPolicy.ShouldBackground(false, true, true, 0, 1) &&
+    !BackNavigationPolicy.ShouldBackground(true, false, true, 0, 1) &&
+    !BackNavigationPolicy.ShouldBackground(true, true, false, 0, 1), "root Back respects monitoring and security");
 var originalCulture = System.Globalization.CultureInfo.CurrentUICulture;
 try
 {
@@ -15,6 +21,8 @@ try
     System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
     Check(UiText.Get("Серверы") == "Servers" && UiText.Get("Парольная фраза, если есть") == "Passphrase, if set",
         "English interface and punctuation");
+    Check(UiText.Format("Открытые сеансы: {0} / {1}", 2, 3) == "Open sessions: 2 / 3", "localized formatted diagnostics");
+    Check(UiText.MatchAction("Delete profile", "Редактировать", "Удалить профиль") == "Удалить профиль", "translated menu resolves original action");
 }
 finally { System.Globalization.CultureInfo.CurrentUICulture = originalCulture; }
 

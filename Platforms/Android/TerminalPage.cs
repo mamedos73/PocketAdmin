@@ -58,8 +58,8 @@ internal sealed class TerminalPage : ContentPage
             ("←", "ArrowLeft"), ("↑", "ArrowUp"), ("↓", "ArrowDown"), ("→", "ArrowRight"),
             ("HOME", "Home"), ("END", "End"), ("PgUp", "PageUp"), ("PgDn", "PageDown"),
             ("^C", "CtrlC"), ("^D", "CtrlD"), ("^Z", "CtrlZ"), ("^L", "CtrlL"),
-            ("Выделить всё", "SelectAll"), ("Копировать", "Copy"), ("Вставить", "Paste"),
-            ("Вниз", "Bottom")
+            (UiText.Get("Выделить всё"), "SelectAll"), (UiText.Get("Копировать"), "Copy"), (UiText.Get("Вставить"), "Paste"),
+            (UiText.Get("Вниз"), "Bottom")
         })
         {
             var button = new Button { Text = label, FontSize = 12, Padding = new Thickness(8, 2) };
@@ -227,7 +227,7 @@ internal sealed class TerminalPage : ContentPage
             return;
         button.BackgroundColor = Color.FromArgb(active ? "#5EEAD4" : "#29374B");
         button.TextColor = Color.FromArgb(active ? "#0A2524" : "#F1F5F9");
-        SemanticProperties.SetDescription(button, active ? $"{name}, включён" : $"{name}, выключен");
+        SemanticProperties.SetDescription(button, active ? UiText.Format("{0}, включён", name) : UiText.Format("{0}, выключен", name));
     }
 
     private sealed class LocalClient : WebViewClient
@@ -307,7 +307,10 @@ internal sealed class TerminalPage : ContentPage
                 return;
             page.columns = (uint)cols;
             page.rows = (uint)lines;
+            bool firstReady = !page.ready;
             page.ready = true;
+            if (firstReady)
+                page.Evaluate($"terminalUi.language({JsonSerializer.Serialize(UiText.Language)}, {JsonSerializer.Serialize(UiText.Get("SSH-терминал"))})");
             page.UpdateStatus();
             page.model.Resize(page.columns, page.rows);
         });

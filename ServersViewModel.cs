@@ -8,7 +8,7 @@ internal sealed record ServerCard(ServerProfile Profile, string State, bool Acti
     public string Name => Active ? "● " + Profile.Name : Profile.Name;
     public string Address => $"{Profile.User}@{Profile.Address}";
     public string Details => $"{State} · {(Profile.FingerprintTrusted ? "Отпечаток подтверждён" : "Требуется проверка отпечатка")}\n" +
-        $"Последнее подключение: {(Profile.LastConnected is { } last ? last.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "—")}";
+        UiText.Format("Последнее подключение: {0}", (Profile.LastConnected is { } last ? last.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "—"));
 }
 
 internal sealed class ServersViewModel(ServerProfileService storage, ConnectionManager<ServerWorkspace> connections,
@@ -20,7 +20,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
     public event PropertyChangedEventHandler? PropertyChanged;
     public IReadOnlyList<ServerCard> Cards => cards;
     public string Status => status;
-    public string SessionCount => $"Открытые сеансы: {connections.SessionIds.Count} / {connections.Limit}";
+    public string SessionCount => UiText.Format("Открытые сеансы: {0} / {1}", connections.SessionIds.Count, connections.Limit);
     public bool Idle => !busy;
     internal SecurityViewModel Security() => new(() => storage.Profiles);
 
@@ -39,7 +39,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
         {
             var workspace = connections.Find(profile.Id);
             string connection = workspace is null ? UiText.Get("Сеанс закрыт.") : $"{workspace.Dashboard.ConnectionStatus} · " +
-                (workspace.Files.Connected ? "SFTP подключён" : "SFTP отключён");
+                (workspace.Files.Connected ? UiText.Get("SFTP подключён") : UiText.Get("SFTP отключён"));
             return new ServerCard(profile, connection, connections.ActiveId == profile.Id);
         }).ToArray();
         Notify(nameof(Cards));
@@ -64,20 +64,20 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
             await CloseCoreAsync(saved.Id);
         if (active || connections.ActiveId is null && storage.ActiveId == saved.Id)
             Activate(saved);
-        Report($"Профиль «{saved.Name}» сохранён.");
+        Report(UiText.Format("Профиль «{0}» сохранён.", saved.Name));
     });
 
     internal Task DuplicateAsync(ServerProfile source) => SaveAsync(source with
     {
         Id = Guid.NewGuid(),
-        Name = source.Name[..Math.Min(source.Name.Length, 65)] + " (копия)",
+        Name = source.Name[..Math.Min(source.Name.Length, 65)] + UiText.Get(" (копия)"),
         LastConnected = null,
         FingerprintTrusted = false
     });
 
     internal Task RemoveAsync(Guid id) => RunAsync(async () =>
     {
-        if (!await AuditRuntime.AuthorizeAsync(id, AuditAction.ProfileDelete, "Подтвердите удаление профиля и ключа")) return;
+        if (!await AuditRuntime.AuthorizeAsync(id, AuditAction.ProfileDelete, UiText.Get("Подтвердите удаление профиля и ключа"))) return;
         bool active = connections.ActiveId == id;
         await CloseCoreAsync(id);
         AppSecurity.Demand();
@@ -86,7 +86,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
         await AuditRuntime.RecordAsync(id, AuditAction.ProfileDelete, AuditOutcome.Success);
         if (active && storage.Profiles.FirstOrDefault(item => item.Id == storage.ActiveId) is { } next)
             Activate(next);
-        Report("Профиль и его ключ удалены.");
+        Report(UiText.Get("Профиль и его ключ удалены."));
     });
 
     internal Task CloseAsync(Guid id) => RunAsync(async () =>
@@ -98,14 +98,14 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
     internal Task ProbeAsync(ServerProfile profile) => RunAsync(async () =>
     {
         await ServerProbe.TcpAsync(Latest(profile.Id));
-        Report($"TCP-порт «{profile.Name}» доступен.");
+        Report(UiText.Format("TCP-порт «{0}» доступен.", profile.Name));
     });
 
     internal Task VerifyAsync(ServerProfile profile, Func<string, Task<bool>> confirm) => RunAsync(async () =>
     {
         var target = Latest(profile.Id);
         string observed = await ServerProbe.FingerprintAsync(target);
-        if (!await confirm(observed) || !await AuditRuntime.AuthorizeAsync(target.Id, AuditAction.HostTrust, "Подтвердите изменение доверенного отпечатка"))
+        if (!await confirm(observed) || !await AuditRuntime.AuthorizeAsync(target.Id, AuditAction.HostTrust, UiText.Get("Подтвердите изменение доверенного отпечатка")))
             return;
         bool active = connections.ActiveId == target.Id;
         await CloseCoreAsync(target.Id);
@@ -114,7 +114,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
         if (active)
             Activate(trusted);
         await AuditRuntime.RecordAsync(target.Id, AuditAction.HostTrust, AuditOutcome.Success);
-        Report("Доверенный отпечаток сохранён.");
+        Report(UiText.Get("Доверенный отпечаток сохранён."));
     });
 
     internal Task ShowSessionAsync(ServerProfile profile, Func<ServerWorkspace, Task> show) => RunAsync(async () =>
@@ -134,17 +134,17 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
             await AuditRuntime.RecordAsync(imported.Id, AuditAction.ProfileImport, AuditOutcome.Success);
         if (connections.ActiveId is null && storage.Profiles.FirstOrDefault(p => p.Id == storage.ActiveId) is { } profile)
             Activate(profile);
-        Report($"Импортировано: {count}. Подтвердите отпечаток каждого сервера.");
+        Report(UiText.Format("Импортировано: {0}. Подтвердите отпечаток каждого сервера.", count));
     });
 
     internal Task ExportAsync(Func<string, Task<bool>> write) => RunAsync(async () =>
     {
         if (await write(storage.Export()))
-            Report("JSON профилей сохранён.");
+            Report(UiText.Get("JSON профилей сохранён."));
     });
 
     private ServerProfile Latest(Guid id) => storage.Profiles.FirstOrDefault(p => p.Id == id) ??
-        throw new SshUserException("Профиль больше не существует.");
+        throw new SshUserException(UiText.Get("Профиль больше не существует."));
 
     private ServerWorkspace Open(ServerProfile profile)
     {
@@ -163,7 +163,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
         storage.Select(profile.Id);
         connections.Activate(profile);
         bindWorkspace(workspace);
-        Report($"Активный сервер: {profile.Name}");
+        Report(UiText.Format("Активный сервер: {0}", profile.Name));
     }
 
     private async Task CloseCoreAsync(Guid id)
@@ -192,7 +192,7 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
         Notify(nameof(Idle));
         try { await work(); return true; }
         catch (SshUserException error) { Report(error.Message); }
-        catch (Exception) { Report("Операция с профилем не выполнена. Проверьте доступ к файлу или защищённому хранилищу."); }
+        catch (Exception) { Report(UiText.Get("Операция с профилем не выполнена. Проверьте доступ к файлу или защищённому хранилищу.")); }
         finally { busy = false; Notify(nameof(Idle)); Refresh(); }
         return false;
     }

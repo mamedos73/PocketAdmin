@@ -29,7 +29,7 @@ public sealed class SshService : ISshService
 
         // Разбор зашифрованного ключа выполняется вне потока интерфейса.
         using var privateKey = await Task.Run(() => ReadKey(key, passphrase));
-        progress.Report("Ключ Ed25519 открыт.");
+        progress.Report(UiText.Get("Ключ Ed25519 открыт."));
         var connectionInfo = new PrivateKeyConnectionInfo(endpoint.Host, endpoint.Port, endpoint.User, privateKey)
         {
             Timeout = ConnectTimeout
@@ -47,7 +47,7 @@ public sealed class SshService : ISshService
         EventHandler<SshIdentificationEventArgs> onIdentification = (_, _) =>
         {
             Interlocked.Exchange(ref receivedIdentification, 1);
-            progress.Report("TCP: соединение установлено, сервер ответил по SSH.");
+            progress.Report(UiText.Get("TCP: соединение установлено, сервер ответил по SSH."));
         };
         candidate.ServerIdentificationReceived += onIdentification;
 
@@ -59,27 +59,27 @@ public sealed class SshService : ISshService
             hostKeyRejected = !args.CanTrust;
             if (Interlocked.Exchange(ref checkedHostKey, 1) == 0)
             {
-                progress.Report("Проверка отпечатка ключа сервера Ed25519.");
+                progress.Report(UiText.Get("Проверка отпечатка ключа сервера Ed25519."));
                 if (args.CanTrust)
                 {
-                    progress.Report("Отпечаток сервера подтверждён.");
-                    progress.Report("Аутентификация: ожидаем подтверждение ключа пользователя.");
+                    progress.Report(UiText.Get("Отпечаток сервера подтверждён."));
+                    progress.Report(UiText.Get("Аутентификация: ожидаем подтверждение ключа пользователя."));
                 }
             }
         };
 
         try
         {
-            progress.Report("TCP: подключение к серверу и ожидание ответа SSH.");
+            progress.Report(UiText.Get("TCP: подключение к серверу и ожидание ответа SSH."));
             using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
                 deadline.CancelAfter(ConnectTimeout);
                 await candidate.ConnectAsync(deadline.Token);
             }
             if (!candidate.IsConnected)
-                throw new SshUserException("SSH-сеанс завершился до подтверждения аутентификации.");
+                throw new SshUserException(UiText.Get("SSH-сеанс завершился до подтверждения аутентификации."));
 
-            progress.Report("Аутентификация пройдена. Читаем сведения об Ubuntu.");
+            progress.Report(UiText.Get("Аутентификация пройдена. Читаем сведения об Ubuntu."));
 
             // Фиксированные команды читают только сведения о системе.
             string hostName = await ReadAsync(candidate, "hostname", token);
@@ -88,7 +88,7 @@ public sealed class SshService : ISshService
             string uptimeSeconds = uptime.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
             if (!double.TryParse(uptimeSeconds, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds)
                 || !double.IsFinite(seconds) || seconds < 0 || seconds >= TimeSpan.MaxValue.TotalSeconds)
-                throw new SshUserException("Сервер вернул время работы в неизвестном формате.");
+                throw new SshUserException(UiText.Get("Сервер вернул время работы в неизвестном формате."));
 
             var info = new ServerInfo(hostName, kernel, TimeSpan.FromSeconds(seconds));
             token.ThrowIfCancellationRequested();
@@ -101,43 +101,43 @@ public sealed class SshService : ISshService
         }
         catch (Exception) when (hostKeyRejected)
         {
-            throw new SshTrustException("Отпечаток сервера не совпал. Сверьте ключ сервера через доверенный канал.");
+            throw new SshTrustException(UiText.Get("Отпечаток сервера не совпал. Сверьте ключ сервера через доверенный канал."));
         }
         catch (SshAuthenticationException)
         {
-            throw new SshLoginException("Сервер отклонил SSH-ключ. Проверьте имя пользователя и разрешённый публичный ключ.");
+            throw new SshLoginException(UiText.Get("Сервер отклонил SSH-ключ. Проверьте имя пользователя и разрешённый публичный ключ."));
         }
         catch (Exception error) when (error is OperationCanceledException or SshOperationTimeoutException or TimeoutException)
         {
             string stage = Volatile.Read(ref receivedIdentification) == 0
-                ? "TCP или ответа SSH. Проверьте Tailscale, доступность сервера и порт."
+                ? UiText.Get("TCP или ответа SSH. Проверьте Tailscale, доступность сервера и порт.")
                 : Volatile.Read(ref checkedHostKey) == 0
-                    ? "обмена ключами SSH."
-                    : candidate.IsConnected ? "ответа на команду чтения." : "аутентификации SSH.";
-            throw new SshUserException($"Истекло время ожидания {stage}");
+                    ? UiText.Get("обмена ключами SSH.")
+                    : candidate.IsConnected ? UiText.Get("ответа на команду чтения.") : UiText.Get("аутентификации SSH.");
+            throw new SshUserException(UiText.Format("Истекло время ожидания {0}", stage));
         }
         catch (SocketException error)
         {
             throw new SshUserException(error.SocketErrorCode switch
             {
-                SocketError.ConnectionRefused => "Сервер отклонил TCP-соединение. Проверьте порт и доступность службы SSH.",
-                SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain => "Не удалось разрешить адрес сервера. Проверьте имя и DNS в Tailscale.",
-                SocketError.NetworkUnreachable or SocketError.HostUnreachable => "Нет маршрута до сервера. Проверьте подключение Tailscale на телефоне.",
-                SocketError.TimedOut => "Сервер не ответил на сетевое соединение вовремя. Проверьте Tailscale и порт SSH.",
-                _ => "Сетевое соединение прервано. Проверьте Tailscale, адрес и порт."
+                SocketError.ConnectionRefused => UiText.Get("Сервер отклонил TCP-соединение. Проверьте порт и доступность службы SSH."),
+                SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain => UiText.Get("Не удалось разрешить адрес сервера. Проверьте имя и DNS в Tailscale."),
+                SocketError.NetworkUnreachable or SocketError.HostUnreachable => UiText.Get("Нет маршрута до сервера. Проверьте подключение Tailscale на телефоне."),
+                SocketError.TimedOut => UiText.Get("Сервер не ответил на сетевое соединение вовремя. Проверьте Tailscale и порт SSH."),
+                _ => UiText.Get("Сетевое соединение прервано. Проверьте Tailscale, адрес и порт.")
             });
         }
         catch (SshConnectionException error) when (error.DisconnectReason == DisconnectReason.KeyExchangeFailed)
         {
-            throw new SshUserException("Обмен ключами SSH не удался. Проверьте, что сервер предлагает ключ хоста Ed25519.");
+            throw new SshUserException(UiText.Get("Обмен ключами SSH не удался. Проверьте, что сервер предлагает ключ хоста Ed25519."));
         }
         catch (SshException)
         {
-            throw new SshUserException("SSH-сеанс прерван или сервер отклонил обмен. Проверьте последний этап в журнале.");
+            throw new SshUserException(UiText.Get("SSH-сеанс прерван или сервер отклонил обмен. Проверьте последний этап в журнале."));
         }
         catch (IOException)
         {
-            throw new SshUserException("Не удалось прочитать ответ SSH. Проверьте доступность сервера через Tailscale.");
+            throw new SshUserException(UiText.Get("Не удалось прочитать ответ SSH. Проверьте доступность сервера через Tailscale."));
         }
         finally
         {
@@ -165,7 +165,7 @@ public sealed class SshService : ISshService
             await command.ExecuteAsync(cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (command.ExitStatus != 0 || string.IsNullOrWhiteSpace(command.Result))
-                throw new SshUserException("Сервер не вернул снимок показателей.");
+                throw new SshUserException(UiText.Get("Сервер не вернул снимок показателей."));
             return UbuntuTelemetry.Parse(command.Result);
         }
         catch (Exception error) when (!cancellationToken.IsCancellationRequested &&
@@ -173,9 +173,9 @@ public sealed class SshService : ISshService
         {
             throw new SshConnectionLostException(error switch
             {
-                SocketException socket => "Сетевая ошибка SSH: " + socket.SocketErrorCode,
-                SshConnectionException sshError => "Сервер или транспорт завершил SSH: " + sshError.DisconnectReason,
-                _ => "SSH.NET сообщил о закрытом транспорте."
+                SocketException socket => UiText.Get("Сетевая ошибка SSH: ") + socket.SocketErrorCode,
+                SshConnectionException sshError => UiText.Get("Сервер или транспорт завершил SSH: ") + sshError.DisconnectReason,
+                _ => UiText.Get("SSH.NET сообщил о закрытом транспорте.")
             });
         }
     }
@@ -260,14 +260,14 @@ public sealed class SshService : ISshService
         catch (Exception error) when (error is SshException or ArgumentException or InvalidOperationException
             or FormatException or System.Security.Cryptography.CryptographicException)
         {
-            throw new SshUserException("Не удалось открыть приватный ключ. Проверьте файл и парольную фразу.");
+            throw new SshUserException(UiText.Get("Не удалось открыть приватный ключ. Проверьте файл и парольную фразу."));
         }
 
         if (key.Key is Renci.SshNet.Security.ED25519Key)
             return key;
 
         key.Dispose();
-        throw new SshUserException("Выберите приватный ключ Ed25519.");
+        throw new SshUserException(UiText.Get("Выберите приватный ключ Ed25519."));
     }
 
     private static async Task<string> ReadAsync(SshClient connection, string commandText, CancellationToken token)
@@ -277,7 +277,7 @@ public sealed class SshService : ISshService
         await command.ExecuteAsync(token);
         string output = command.Result;
         if (command.ExitStatus != 0 || string.IsNullOrWhiteSpace(output))
-            throw new SshUserException("Подключение установлено, но прочитать сведения о сервере не удалось.");
+            throw new SshUserException(UiText.Get("Подключение установлено, но прочитать сведения о сервере не удалось."));
         return output.Trim();
     }
 }
@@ -286,4 +286,4 @@ internal class SshUserException(string message) : Exception(message);
 internal sealed class SshTrustException(string message) : SshUserException(message);
 internal sealed class SshLoginException(string message) : SshUserException(message);
 
-internal sealed class SshConnectionLostException(string reason = "SSH.NET сообщил о закрытом транспорте.") : Exception(reason);
+internal sealed class SshConnectionLostException(string? reason = null) : Exception(reason ?? UiText.Get("SSH.NET сообщил о закрытом транспорте."));

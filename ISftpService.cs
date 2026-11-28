@@ -19,13 +19,13 @@ public enum TextEncodingKind { Utf8, Utf8Bom, Utf16Le, Utf16Be }
 public sealed record SftpTransfer(long Bytes, long? Total, double BytesPerSecond)
 {
     public double Fraction => Total is > 0 ? Math.Clamp((double)Bytes / Total.Value, 0, 1) : 0;
-    public string Caption => $"{FormatBytes(Bytes)}{(Total is long total ? $" / {FormatBytes(total)}" : "")} · {FormatBytes((long)BytesPerSecond)}/с";
+    public string Caption => UiText.Format("{0}{1} · {2}/с", FormatBytes(Bytes), (Total is long total ? $" / {FormatBytes(total)}" : ""), FormatBytes((long)BytesPerSecond));
     public static string FormatBytes(long bytes) => bytes switch
     {
-        >= 1073741824 => $"{bytes / 1073741824d:0.##} ГиБ",
-        >= 1048576 => $"{bytes / 1048576d:0.##} МиБ",
-        >= 1024 => $"{bytes / 1024d:0.##} КиБ",
-        _ => $"{bytes} Б"
+        >= 1073741824 => UiText.Format("{0:0.##} ГиБ", bytes / 1073741824d),
+        >= 1048576 => UiText.Format("{0:0.##} МиБ", bytes / 1048576d),
+        >= 1024 => UiText.Format("{0:0.##} КиБ", bytes / 1024d),
+        _ => UiText.Format("{0} Б", bytes)
     };
 }
 

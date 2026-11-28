@@ -42,7 +42,7 @@
             <Label Text="{Binding Status}" Style="{StaticResource DashboardMuted}" VerticalTextAlignment="Center"/>
             <HorizontalStackLayout Grid.Column="1" Spacing="3">
                 <Label Text="{local:Ui Key='Авто'}" VerticalTextAlignment="Center" Style="{StaticResource DashboardMuted}"/>
-                <Switch IsToggled="{Binding AutoRefresh}" SemanticProperties.Description="Автообновление каждые 15 секунд"/>
+                <Switch IsToggled="{Binding AutoRefresh}" SemanticProperties.Description="{local:Ui Key='Автообновление каждые 15 секунд'}"/>
             </HorizontalStackLayout>
         </Grid>
     </Grid>

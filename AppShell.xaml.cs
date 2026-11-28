@@ -73,8 +73,8 @@ public partial class AppShell : Shell
             if (connections.Find(id) is not { } workspace) continue;
             workspace.SetForeground(value && !AppSecurity.IsLocked);
             if (changed && workspace.Dashboard.Connected)
-                workspace.Dashboard.RecordSessionClosure(value ? "Android: возврат приложения на экран." :
-                    "Android: приложение в фоне. SSH не закрывается при OnStop.");
+                workspace.Dashboard.RecordSessionClosure(value ? UiText.Get("Android: возврат приложения на экран.") :
+                    UiText.Get("Android: приложение в фоне. SSH не закрывается при OnStop."));
         }
     }
 
@@ -93,7 +93,7 @@ public partial class AppShell : Shell
     {
         await Task.Yield();
 #if ANDROID
-        AndroidMonitoringService.Stop();
+        AndroidMonitoringService.Stop(reason);
 #endif
         var ids = connections.SessionIds;
         foreach (var id in ids)
@@ -116,12 +116,12 @@ public partial class AppShell : Shell
         AppSecurity.DisconnectRequested -= CloseAllAsync;
         MonitoringRuntime.BackgroundChanged -= RefreshBackgroundMonitoring;
 #if ANDROID
-        AndroidMonitoringService.Stop();
+        AndroidMonitoringService.Stop(UiText.Get("Окно PocketAdmin закрыто. Фоновая служба остановлена."));
 #endif
         SetForeground(false);
         foreach (var id in connections.SessionIds)
             if (connections.Find(id) is { } workspace && (workspace.Dashboard.Connected || workspace.Files.Connected))
-                AppSecurity.RecordSessionClosure(id, "Android уничтожил окно PocketAdmin. Сеансы этого окна закрыты.");
+                AppSecurity.RecordSessionClosure(id, UiText.Get("Android уничтожил окно PocketAdmin. Сеансы этого окна закрыты."));
         BindWorkspace(null);
         if (emergency is { } closing)
         {

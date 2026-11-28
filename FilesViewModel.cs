@@ -94,7 +94,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
 
     internal Task<bool> DeleteAsync(RemoteEntry entry) => RunAsync(async token =>
     {
-        await ConfirmChangeAsync( "Подтвердите удаление на сервере", token);
+        await ConfirmChangeAsync( UiText.Get("Подтвердите удаление на сервере"), token);
         await service.DeleteAsync(entry, token);
         await NavigateCoreAsync(path, token);
         SetStatus(UiText.Get("Объект удалён."));
@@ -112,7 +112,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
         RemoteText? saved = null;
         await RunAsync(async token =>
         {
-            await ConfirmChangeAsync( "Подтвердите перезапись файла", token);
+            await ConfirmChangeAsync( UiText.Get("Подтвердите перезапись файла"), token);
             saved = await service.SaveTextAsync(original, text, TransferProgress(), token);
             SetStatus(UiText.Get("Текст сохранён."));
         }, AuditAction.FileSave);
@@ -127,10 +127,10 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
             if (existing is not null)
             {
                 if (!existing.Regular)
-                    throw new SshUserException("По этому имени находится каталог, ссылка или специальный файл.");
+                    throw new SshUserException(UiText.Get("По этому имени находится каталог, ссылка или специальный файл."));
                 if (!await confirm(existing).WaitAsync(token))
                     throw new OperationCanceledException();
-                await ConfirmChangeAsync( "Подтвердите перезапись при загрузке", token);
+                await ConfirmChangeAsync( UiText.Get("Подтвердите перезапись при загрузке"), token);
             }
             AppSecurity.Demand();
             token.ThrowIfCancellationRequested();
@@ -237,12 +237,12 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
             SetStatus(error switch
             {
                 SshUserException user => user.Message,
-                SftpPermissionDeniedException => "Ubuntu отказала в доступе.",
-                SftpPathNotFoundException => "Объект не найден. Обновите каталог.",
-                SshAuthenticationException => "Сервер отклонил ключ или парольную фразу.",
-                SshOperationTimeoutException => "Истекло время операции SFTP.",
-                _ when !service.IsConnected => "Связь с SFTP недоступна. Подключитесь снова.",
-                _ => "Операция SFTP не выполнена. Проверьте доступ и свойства объекта."
+                SftpPermissionDeniedException => UiText.Get("Ubuntu отказала в доступе."),
+                SftpPathNotFoundException => UiText.Get("Объект не найден. Обновите каталог."),
+                SshAuthenticationException => UiText.Get("Сервер отклонил ключ или парольную фразу."),
+                SshOperationTimeoutException => UiText.Get("Истекло время операции SFTP."),
+                _ when !service.IsConnected => UiText.Get("Связь с SFTP недоступна. Подключитесь снова."),
+                _ => UiText.Get("Операция SFTP не выполнена. Проверьте доступ и свойства объекта.")
             });
             if (error is SshTrustException or SshAuthenticationException || !service.HasSession)
             {
@@ -250,7 +250,7 @@ internal sealed class FilesViewModel(ISftpService service, DashboardViewModel da
                 Reset();
             }
             else if (!service.IsConnected)
-                SetStatus("Транспорт SFTP потерян. Следующая операция попробует восстановить сеанс.");
+                SetStatus(UiText.Get("Транспорт SFTP потерян. Следующая операция попробует восстановить сеанс."));
         }
         finally
         {

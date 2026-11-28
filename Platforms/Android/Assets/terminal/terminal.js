@@ -120,6 +120,11 @@ window.terminalUi = {
         term.write(bytes, () => bridge.rendered(sequence));
     },
     key,
+    language(language, title) {
+        document.documentElement.lang = language;
+        document.title = title;
+        document.getElementById('terminal').setAttribute('aria-label', title);
+    },
     paste(text) {
         modifiers(false, false);
         term.focus();

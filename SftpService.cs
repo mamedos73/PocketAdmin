@@ -70,11 +70,11 @@ public sealed class SftpService : ISftpService
         }
         catch (Exception) when (rejected)
         {
-            throw new SshTrustException("Отпечаток сервера SFTP не совпал с доверенным.");
+            throw new SshTrustException(UiText.Get("Отпечаток сервера SFTP не совпал с доверенным."));
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            throw new SshUserException("Истекло время подключения SFTP.");
+            throw new SshUserException(UiText.Get("Истекло время подключения SFTP."));
         }
         finally
         {
@@ -171,7 +171,7 @@ public sealed class SftpService : ISftpService
         var connection = await PreflightAsync(current => CheckSelectedAsync(current, source, token), token).ConfigureAwait(false);
         await RequireDirectoryAsync(connection, RemotePath.Parent(target), token).ConfigureAwait(false);
         if (await FindAsync(connection, target, token).ConfigureAwait(false) is not null)
-            throw new SshUserException("По новому пути уже есть объект. Укажите свободное имя.");
+            throw new SshUserException(UiText.Get("По новому пути уже есть объект. Укажите свободное имя."));
         await connection.RenameFileAsync(source.Path, target, token).ConfigureAwait(false);
     }
 
@@ -196,9 +196,9 @@ public sealed class SftpService : ISftpService
         RemoteEntry? overwrite, byte[]? originalDigest, IProgress<SftpTransfer> progress, CancellationToken token)
     {
         if (overwrite is not null && (!overwrite.Regular || overwrite.Path != path))
-            throw new SshUserException("Перезаписать можно только выбранный обычный файл.");
+            throw new SshUserException(UiText.Get("Перезаписать можно только выбранный обычный файл."));
         if (overwrite is not null && (overwrite.Mode & 3584) != 0)
-            throw new SshUserException("Файл имеет специальные биты доступа. Перезапись отменена.");
+            throw new SshUserException(UiText.Get("Файл имеет специальные биты доступа. Перезапись отменена."));
         string parent = RemotePath.Parent(path);
         await RequireDirectoryAsync(connection, parent, token).ConfigureAwait(false);
         await CheckTargetAsync(connection, path, overwrite, token).ConfigureAwait(false);
@@ -224,7 +224,7 @@ public sealed class SftpService : ISftpService
                 {
                     var attributes = connection.GetAttributes(staging);
                     if (attributes.UserId != overwrite.UserId || attributes.GroupId != overwrite.GroupId)
-                        throw new SshUserException("Перезапись изменила бы владельца или группу файла.");
+                        throw new SshUserException(UiText.Get("Перезапись изменила бы владельца или группу файла."));
                     // SSH.NET принимает восьмеричные цифры режима в десятичном Int16.
                     short mode = (short)((overwrite.Mode >> 6) * 100 + ((overwrite.Mode >> 3) & 7) * 10 + (overwrite.Mode & 7));
                     connection.ChangePermissions(staging, mode);
@@ -235,7 +235,7 @@ public sealed class SftpService : ISftpService
             {
                 byte[] current = await ReadBytesAsync(connection, overwrite!, token).ConfigureAwait(false);
                 if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(current), originalDigest))
-                    throw new SshUserException("Файл изменился на сервере. Откройте его заново перед сохранением.");
+                    throw new SshUserException(UiText.Get("Файл изменился на сервере. Откройте его заново перед сохранением."));
             }
 
             // Отмену проверяем до отправки rename, чтобы не потерять результат уже выполненной записи.
@@ -258,7 +258,7 @@ public sealed class SftpService : ISftpService
                 catch (SftpPathNotFoundException) { }
                 catch (Exception)
                 {
-                    throw new SshUserException("Не удалось убрать временный файл передачи. Проверьте каталог после подключения.");
+                    throw new SshUserException(UiText.Get("Не удалось убрать временный файл передачи. Проверьте каталог после подключения."));
                 }
             }
         }
@@ -288,7 +288,7 @@ public sealed class SftpService : ISftpService
         await UploadCoreAsync(connection, original.Entry.Path, source, bytes.Length, original.Entry,
             original.Digest, progress, token).ConfigureAwait(false);
         var saved = await FindAsync(connection, original.Entry.Path, CancellationToken.None).ConfigureAwait(false);
-        return new RemoteText(saved ?? throw new SshUserException("Файл сохранён, но его свойства недоступны."),
+        return new RemoteText(saved ?? throw new SshUserException(UiText.Get("Файл сохранён, но его свойства недоступны.")),
             text, SHA256.HashData(bytes), original.Encoding);
     }
 
@@ -296,13 +296,13 @@ public sealed class SftpService : ISftpService
     {
         RequireRegular(entry);
         if (entry.Size > RemoteTextFormat.Limit)
-            throw new SshUserException("Предпросмотр и редактор поддерживают файлы до 1 МиБ.");
+            throw new SshUserException(UiText.Get("Предпросмотр и редактор поддерживают файлы до 1 МиБ."));
         await CheckSelectedAsync(connection, entry, token).ConfigureAwait(false);
         await using var remote = await connection.OpenAsync(entry.Path, FileMode.Open, FileAccess.Read, token).ConfigureAwait(false);
         byte[] bytes = new byte[checked((int)entry.Size)];
         int read = await remote.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, cancellationToken: token).ConfigureAwait(false);
         if (read != bytes.Length || await remote.ReadAsync(new byte[1], token).ConfigureAwait(false) != 0)
-            throw new SshUserException("Размер файла изменился во время чтения.");
+            throw new SshUserException(UiText.Get("Размер файла изменился во время чтения."));
         return bytes;
     }
 
@@ -318,7 +318,7 @@ public sealed class SftpService : ISftpService
             {
                 bytes += count;
                 if (total is long size && bytes > size)
-                    throw new SshUserException("Размер файла изменился во время передачи.");
+                    throw new SshUserException(UiText.Get("Размер файла изменился во время передачи."));
                 await target.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
                 if (clock.ElapsedMilliseconds - last >= 150)
                 {
@@ -327,7 +327,7 @@ public sealed class SftpService : ISftpService
                 }
             }
             if (total is long expected && bytes != expected)
-                throw new SshUserException("Размер файла изменился во время передачи.");
+                throw new SshUserException(UiText.Get("Размер файла изменился во время передачи."));
             token.ThrowIfCancellationRequested();
             progress.Report(new SftpTransfer(bytes, total ?? bytes, bytes / Math.Max(.001, clock.Elapsed.TotalSeconds)));
         }
@@ -337,13 +337,13 @@ public sealed class SftpService : ISftpService
     private static async Task CheckTargetAsync(SftpClient connection, string path, RemoteEntry? expected, CancellationToken token)
     {
         if (await FindAsync(connection, path, token).ConfigureAwait(false) != expected)
-            throw new SshUserException("Файл появился или изменился на сервере. Обновите список и повторите операцию.");
+            throw new SshUserException(UiText.Get("Файл появился или изменился на сервере. Обновите список и повторите операцию."));
     }
 
     private static async Task CheckSelectedAsync(SftpClient connection, RemoteEntry entry, CancellationToken token)
     {
         if ((!entry.Directory && !entry.Regular) || entry.Path == "/")
-            throw new SshUserException("Операция доступна для обычных файлов и каталогов.");
+            throw new SshUserException(UiText.Get("Операция доступна для обычных файлов и каталогов."));
         await RequireDirectoryAsync(connection, RemotePath.Parent(entry.Path), token).ConfigureAwait(false);
         await CheckTargetAsync(connection, entry.Path, entry, token).ConfigureAwait(false);
     }
@@ -351,13 +351,13 @@ public sealed class SftpService : ISftpService
     private static async Task RequireDirectoryAsync(SftpClient connection, string path, CancellationToken token)
     {
         if (await FindAsync(connection, path, token).ConfigureAwait(false) is not { Directory: true })
-            throw new SshUserException("Каталог недоступен или путь ведёт через символическую ссылку.");
+            throw new SshUserException(UiText.Get("Каталог недоступен или путь ведёт через символическую ссылку."));
     }
 
     private static void RequireRegular(RemoteEntry entry)
     {
         if (!entry.Regular)
-            throw new SshUserException("Доступно только для обычных файлов.");
+            throw new SshUserException(UiText.Get("Доступно только для обычных файлов."));
     }
 
     private static RemoteEntry ToEntry(string path, string name, SftpFileAttributes attributes)

@@ -11,8 +11,8 @@ internal static class ServerProbe
         using var client = new TcpClient();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         try { await client.ConnectAsync(profile.Host, profile.Port, timeout.Token); }
-        catch (OperationCanceledException) { throw new SshUserException("Истекло время проверки TCP."); }
-        catch (SocketException) { throw new SshUserException("Не удалось открыть TCP-порт сервера."); }
+        catch (OperationCanceledException) { throw new SshUserException(UiText.Get("Истекло время проверки TCP.")); }
+        catch (SocketException) { throw new SshUserException(UiText.Get("Не удалось открыть TCP-порт сервера.")); }
     }
 
     internal static async Task<string> FingerprintAsync(ServerProfile profile)
@@ -33,7 +33,7 @@ internal static class ServerProbe
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         try { await client.ConnectAsync(timeout.Token); }
         catch (Exception) when (fingerprint is not null) { }
-        catch (Exception) { throw new SshUserException("Не удалось получить ключ хоста Ed25519."); }
-        return fingerprint ?? throw new SshUserException("Сервер не предложил ключ Ed25519.");
+        catch (Exception) { throw new SshUserException(UiText.Get("Не удалось получить ключ хоста Ed25519.")); }
+        return fingerprint ?? throw new SshUserException(UiText.Get("Сервер не предложил ключ Ed25519."));
     }
 }

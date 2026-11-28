@@ -56,8 +56,8 @@ public partial class MainPage : ContentPage
         BackgroundToggle.IsToggled = enabled && (MonitoringRuntime.BackgroundRunning || MonitoringRuntime.BackgroundStarting);
         BackgroundToggle.IsEnabled = !MonitoringRuntime.BackgroundStarting && (Model.Connected || BackgroundToggle.IsToggled);
         BackgroundStatus.Text = enabled && MonitoringRuntime.BackgroundRunning
-            ? "Работает · уведомление Android активно"
-            : Model.Connected ? MonitoringRuntime.BackgroundStatus : "Подключите SSH, чтобы включить фоновый опрос.";
+            ? UiText.Get("Работает · уведомление Android активно")
+            : Model.Connected ? MonitoringRuntime.BackgroundStatus : UiText.Get("Подключите SSH, чтобы включить фоновый опрос.");
         updatingBackground = false;
     }
 
@@ -74,7 +74,7 @@ public partial class MainPage : ContentPage
                 !await AndroidMonitoringService.StartAsync())
             {
                 Model.ChangeMonitoringSettings(Model.MonitoringSettings with { Background = false });
-                MonitoringRuntime.SetBackground(false, "Android не разрешил запуск или показ уведомления.");
+                MonitoringRuntime.SetBackground(false, UiText.Get("Android не разрешил запуск или показ уведомления."));
                 return;
             }
             if (!args.Value)
@@ -84,7 +84,7 @@ public partial class MainPage : ContentPage
         }
         catch (Exception)
         {
-            MonitoringRuntime.SetBackground(MonitoringRuntime.BackgroundRunning, "Не удалось изменить фоновый мониторинг.");
+            MonitoringRuntime.SetBackground(MonitoringRuntime.BackgroundRunning, UiText.Get("Не удалось изменить фоновый мониторинг."));
         }
         finally { UpdateBackground(); }
 #endif

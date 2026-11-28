@@ -68,16 +68,16 @@ public sealed partial class DashboardViewModel
             var coreRows = extended.Cores.Select(pair =>
                 $"{pair.Key}: {Format(prior?.Cores.TryGetValue(pair.Key, out var before) == true ? pair.Value.UsageSince(before) : null, "%")}");
             extendedSummary = string.Join("\n\n",
-                "Load Average (1 / 5 / 15 мин) · " + string.Join(" / ", new[] { extended.Load1, extended.Load5, extended.Load15 }.Select(value => Format(value, ""))),
-                "Логические CPU\n" + Rows(coreRows),
-                "Swap · " + (extended.Swap is { TotalKiB: 0 } ? "отключён" : extended.Swap is { } swap
-                    ? $"{UbuntuTelemetry.FormatSize(swap.TotalKiB - swap.AvailableKiB)} из {UbuntuTelemetry.FormatSize(swap.TotalKiB)}" : "нет данных"),
-                "Диски · чтение / запись\n" + RateRows(block),
-                "Сеть · приём / передача\n" + RateRows(network),
-                "Температурные датчики\n" + Rows(extended.Sensors.Select(sensor => $"{sensor.Name}: {Format(sensor.Degrees, "°C")}")),
-                "Процессы · " + (extended.ProcessCount?.ToString() ?? "нет данных"),
-                "По CPU (среднее за время работы процесса)\n" + Rows(extended.TopCpu.Select(ProcessRow)),
-                "По RAM (RSS)\n" + Rows(extended.TopRam.Select(ProcessRow)));
+                UiText.Get("Load Average (1 / 5 / 15 мин) · ") + string.Join(" / ", new[] { extended.Load1, extended.Load5, extended.Load15 }.Select(value => Format(value, ""))),
+                UiText.Get("Логические CPU\n") + Rows(coreRows),
+                "Swap · " + (extended.Swap is { TotalKiB: 0 } ? UiText.Get("отключён") : extended.Swap is { } swap
+                    ? UiText.Format("{0} из {1}", UbuntuTelemetry.FormatSize(swap.TotalKiB - swap.AvailableKiB), UbuntuTelemetry.FormatSize(swap.TotalKiB)) : UiText.Get("нет данных")),
+                UiText.Get("Диски · чтение / запись\n") + RateRows(block),
+                UiText.Get("Сеть · приём / передача\n") + RateRows(network),
+                UiText.Get("Температурные датчики\n") + Rows(extended.Sensors.Select(sensor => $"{sensor.Name}: {Format(sensor.Degrees, "°C")}")),
+                UiText.Get("Процессы · ") + (extended.ProcessCount?.ToString() ?? UiText.Get("нет данных")),
+                UiText.Get("По CPU (среднее за время работы процесса)\n") + Rows(extended.TopCpu.Select(ProcessRow)),
+                UiText.Get("По RAM (RSS)\n") + Rows(extended.TopRam.Select(ProcessRow)));
             Notify(nameof(ExtendedSummary));
         }
         else

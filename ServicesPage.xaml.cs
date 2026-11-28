@@ -58,7 +58,7 @@ internal sealed class ServiceDetailsPage : ContentPage
         SafeAreaEdges = SafeAreaEdges.All;
         BackgroundColor = Color.FromArgb("#0C121C");
 
-        var close = new Button { Text = "Закрыть" };
+        var close = new Button { Text = UiText.Get("Закрыть") };
         close.Clicked += async (_, _) => await CloseAsync();
         var name = new Label { Text = $"{model.ProfileName}\n{unit}", FontFamily = "monospace", TextColor = Color.FromArgb("#6EE7D2"),
             VerticalTextAlignment = TextAlignment.Center, LineBreakMode = LineBreakMode.MiddleTruncation };
@@ -70,19 +70,19 @@ internal sealed class ServiceDetailsPage : ContentPage
 
         var mode = new Switch();
         mode.SetBinding(Switch.IsToggledProperty, nameof(ServicesViewModel.ReadOnly), BindingMode.TwoWay);
-        SemanticProperties.SetDescription(mode, "Только чтение");
+        SemanticProperties.SetDescription(mode, UiText.Get("Только чтение"));
         var modeRow = new HorizontalStackLayout
         {
             Spacing = 6,
-            Children = { new Label { Text = "Только чтение", VerticalTextAlignment = TextAlignment.Center }, mode }
+            Children = { new Label { Text = UiText.Get("Только чтение"), VerticalTextAlignment = TextAlignment.Center }, mode }
         };
 
         var buttons = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
         foreach (var (action, label) in new (SystemdAction, string)[]
         {
-            (SystemdAction.Start, "Запустить"), (SystemdAction.Stop, "Остановить"),
-            (SystemdAction.Restart, "Перезапустить"), (SystemdAction.Enable, "Включить автозапуск"),
-            (SystemdAction.Disable, "Отключить автозапуск")
+            (SystemdAction.Start, UiText.Get("Запустить")), (SystemdAction.Stop, UiText.Get("Остановить")),
+            (SystemdAction.Restart, UiText.Get("Перезапустить")), (SystemdAction.Enable, UiText.Get("Включить автозапуск")),
+            (SystemdAction.Disable, UiText.Get("Отключить автозапуск"))
         })
         {
             var button = new Button { Text = label, Margin = new Thickness(0, 0, 5, 5), FontSize = 13 };
@@ -91,10 +91,10 @@ internal sealed class ServiceDetailsPage : ContentPage
             buttons.Children.Add(button);
         }
 
-        var refresh = new Button { Text = "Обновить состояние" };
+        var refresh = new Button { Text = UiText.Get("Обновить состояние") };
         refresh.SetBinding(IsEnabledProperty, nameof(ServicesViewModel.Idle));
         refresh.Clicked += async (_, _) => await model.RefreshDetailsAsync(unit);
-        var loadJournal = new Button { Text = "Открыть / обновить журнал" };
+        var loadJournal = new Button { Text = UiText.Get("Открыть / обновить журнал") };
         loadJournal.SetBinding(IsEnabledProperty, nameof(ServicesViewModel.Idle));
         loadJournal.Clicked += async (_, _) => await model.ReadJournalAsync(unit);
         var status = new Label { TextColor = Color.FromArgb("#B1BDD0") };
@@ -156,7 +156,7 @@ internal sealed class ServiceDetailsPage : ContentPage
         confirming = true;
         try
         {
-            if (await DisplayAlertAsync("Подтвердите действие", $"{label}: {unit}?", "Выполнить", "Отмена"))
+            if (await DisplayAlertAsync(UiText.Get("Подтвердите действие"), $"{label}: {unit}?", UiText.Get("Выполнить"), UiText.Get("Отмена")))
                 await model.ChangeAsync(unit, action, confirmed: true);
         }
         finally { confirming = false; }
@@ -172,14 +172,14 @@ internal sealed class ServiceDetailsPage : ContentPage
     {
         if (model.Details is not { } details)
         {
-            summary.Text = "Состояние службы ещё не получено.";
+            summary.Text = UiText.Get("Состояние службы ещё не получено.");
             return;
         }
-        string cpu = details.CpuNanoseconds is ulong nanoseconds ? $"{nanoseconds / 1_000_000_000d:0.###} с CPU" : "—";
+        string cpu = details.CpuNanoseconds is ulong nanoseconds ? UiText.Format("{0:0.###} с CPU", nanoseconds / 1_000_000_000d) : "—";
         string memory = details.MemoryBytes is ulong bytes && bytes <= long.MaxValue ?
             SftpTransfer.FormatBytes((long)bytes) : "—";
         summary.Text = $"{details.Unit.Description}\n{details.Unit.StateLine}\n{details.Unit.PolicyLine}\n" +
-            $"PID: {details.Pid?.ToString() ?? "—"} · Запуск: {details.Started ?? "—"}\n" +
-            $"CPU: {cpu} · RAM: {memory} · Задачи: {details.Tasks?.ToString() ?? "—"}";
+            UiText.Format("PID: {0} · Запуск: {1}\n", details.Pid?.ToString() ?? "—", details.Started ?? "—") +
+            UiText.Format("CPU: {0} · RAM: {1} · Задачи: {2}", cpu, memory, details.Tasks?.ToString() ?? "—");
     }
 }

@@ -13,6 +13,8 @@ public sealed class AndroidMonitoringService : Service
     private const int StatusNotificationId = 8070;
     private string? stopReason;
     private static bool stopAfterStartup;
+    private static string? requestedStop;
+    private const string TraceTag = "PocketAdminDiag";
 
     public override IBinder? OnBind(Intent? intent) => null;
 
@@ -36,6 +38,7 @@ public sealed class AndroidMonitoringService : Service
                 return false;
             using var intent = new Intent(context, typeof(AndroidMonitoringService));
             stopAfterStartup = false;
+            requestedStop = null;
             MonitoringRuntime.StartPending();
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
                 context.StartForegroundService(intent);
@@ -50,8 +53,9 @@ public sealed class AndroidMonitoringService : Service
         }
     }
 
-    internal static void Stop()
+    internal static void Stop(string? reason = null)
     {
+        requestedStop = reason;
         if (MonitoringRuntime.BackgroundStarting && !MonitoringRuntime.BackgroundRunning)
         {
             // Android требует сначала опубликовать уведомление для принятого запроса запуска.
@@ -79,13 +83,14 @@ public sealed class AndroidMonitoringService : Service
             using var stop = PendingIntent.GetService(this, 0, stopIntent, PendingIntentFlags.Immutable);
             using var openIntent = new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.SingleTop);
             using var open = PendingIntent.GetActivity(this, 0, openIntent, PendingIntentFlags.Immutable);
-            using var builder = Build(this, StatusChannel, "PocketAdmin · мониторинг", "Опрос подключённых серверов включён");
-            using var action = new Notification.Action.Builder(null, "Остановить", stop).Build();
+            using var builder = Build(this, StatusChannel, UiText.Get("PocketAdmin · мониторинг"), UiText.Get("Опрос подключённых серверов включён"));
+            using var action = new Notification.Action.Builder(null, UiText.Get("Остановить"), stop).Build();
             using var notification = builder.SetOngoing(true).SetOnlyAlertOnce(true).SetContentIntent(open).AddAction(action).Build();
             if (OperatingSystem.IsAndroidVersionAtLeast(29))
                 StartForeground(StatusNotificationId, notification, ForegroundService.TypeDataSync);
             else
                 StartForeground(StatusNotificationId, notification);
+            Android.Util.Log.Info(TraceTag, "fgs.started:dataSync");
             MonitoringRuntime.SetBackground(true);
             if (stopAfterStartup)
             {
@@ -104,31 +109,38 @@ public sealed class AndroidMonitoringService : Service
     public override void OnTimeout(int startId, ForegroundService fgsType)
     {
         stopReason = "Android остановил фоновую службу по лимиту времени.";
+        Android.Util.Log.Info(TraceTag, "fgs.timeout:dataSync");
         StopSelf();
     }
 
     public override void OnDestroy()
     {
-        MonitoringRuntime.SetBackground(false, stopReason);
+        Android.Util.Log.Info(TraceTag, "fgs.destroyed");
+        MonitoringRuntime.SetBackground(false, stopReason ?? requestedStop);
+        requestedStop = null;
         base.OnDestroy();
     }
 
-    internal static void Notify(MonitoringAlert alert, Guid server)
+    internal static bool Notify(MonitoringAlert alert, Guid server)
     {
         try
         {
             var context = Android.App.Application.Context;
             var manager = GetManager(context);
             if (manager?.AreNotificationsEnabled() != true)
-                return;
+                return false;
             EnsureChannels(context);
             using var builder = Build(context, AlertChannel, "PocketAdmin", alert.Message);
             using var openIntent = new Intent(context, typeof(MainActivity)).AddFlags(ActivityFlags.SingleTop);
             using var open = PendingIntent.GetActivity(context, 0, openIntent, PendingIntentFlags.Immutable);
-            using var notification = builder.SetAutoCancel(true).SetContentIntent(open).Build();
-            manager.Notify(server.ToString("N") + alert.Code, 8071, notification);
+            using var notification = builder.SetAutoCancel(true).SetOnlyAlertOnce(true).SetContentIntent(open).Build();
+            string tag = server.ToString("N");
+            if (alert.Code is "ssh-down" or "ssh-up")
+                manager.Cancel(tag + (alert.Code == "ssh-down" ? "ssh-up" : "ssh-down"), 8071);
+            manager.Notify(tag + alert.Code, 8071, notification);
+            return true;
         }
-        catch (Java.Lang.RuntimeException) { /* История предупреждений доступна в приложении. */ }
+        catch (Java.Lang.RuntimeException) { return false; }
     }
 
     private static NotificationManager? GetManager(Context context) =>
@@ -139,8 +151,8 @@ public sealed class AndroidMonitoringService : Service
         if (!OperatingSystem.IsAndroidVersionAtLeast(26))
             return;
         var manager = GetManager(context);
-        using var status = new NotificationChannel(StatusChannel, "Фоновый мониторинг", NotificationImportance.Low);
-        using var alerts = new NotificationChannel(AlertChannel, "Предупреждения серверов", NotificationImportance.Default);
+        using var status = new NotificationChannel(StatusChannel, UiText.Get("Фоновый мониторинг"), NotificationImportance.Low);
+        using var alerts = new NotificationChannel(AlertChannel, UiText.Get("Предупреждения серверов"), NotificationImportance.Default);
         manager?.CreateNotificationChannel(status);
         manager?.CreateNotificationChannel(alerts);
     }

@@ -57,15 +57,15 @@ internal sealed class MonitoringPage : ContentPage
         body.Children.Add(Button(UiText.Get("Сохранить настройки"), SaveAsync));
 #if ANDROID
         body.Children.Add(Button(UiText.Get("Разрешить уведомления Android"), async () =>
-            status.Text = await AndroidMonitoringService.RequestNotificationsAsync() ? "Уведомления разрешены." : "Android не разрешил уведомления."));
+            status.Text = await AndroidMonitoringService.RequestNotificationsAsync() ? UiText.Get("Уведомления разрешены.") : UiText.Get("Android не разрешил уведомления.")));
         body.Children.Add(Button(UiText.Get("Запустить фоновый мониторинг"), StartBackgroundAsync));
         body.Children.Add(Button(UiText.Get("Остановить фоновый мониторинг"), () =>
         {
             AndroidMonitoringService.Stop();
-            status.Text = "Фоновый мониторинг остановлен.";
+            status.Text = UiText.Get("Фоновый мониторинг остановлен.");
             return Task.CompletedTask;
         }));
-        body.Children.Add(TextLabel("В фоне опрашиваются профили, для которых включён опрос и уже открыт SSH-сеанс. Запуск действует до остановки сервиса Android или приложения."));
+        body.Children.Add(TextLabel(UiText.Get("В фоне опрашиваются профили, для которых включён опрос и уже открыт SSH-сеанс. Запуск действует до остановки сервиса Android или приложения.")));
 #endif
         body.Children.Add(status);
         Content = new ScrollView { Content = body };
@@ -92,7 +92,7 @@ internal sealed class MonitoringPage : ContentPage
             times.Text = $"{frame.Start.ToLocalTime():dd.MM HH:mm}  —  {frame.End.ToLocalTime():dd.MM HH:mm}";
             var rows = frame.Points;
             summary.Text = rows.Count == 0 ? UiText.Get("За выбранный период нет измерений.")
-                : $"Мин. {rows.Min(p => p.Minimum):0.##} {unit}  ·  Макс. {rows.Max(p => p.Maximum):0.##} {unit}\nСреднее {rows.Sum(p => p.Sum) / rows.Sum(p => p.Count):0.##} {unit} · измерений {rows.Sum(p => p.Count)}";
+                : UiText.Format("Мин. {0:0.##} {1}  ·  Макс. {2:0.##} {3}\nСреднее {4:0.##} {5} · измерений {6}", rows.Min(p => p.Minimum), unit, rows.Max(p => p.Maximum), unit, rows.Sum(p => p.Sum) / rows.Sum(p => p.Count), unit, rows.Sum(p => p.Count));
             alerts.Text = string.Join("\n", history.Select(alert => $"{alert.Time.ToLocalTime():dd.MM HH:mm:ss} · {alert.Message}")
                 .DefaultIfEmpty(UiText.Get("Предупреждений пока нет.")));
         }
@@ -140,22 +140,22 @@ internal sealed class MonitoringPage : ContentPage
             && InRange(3, 5, 100) && InRange(4, 5, 150) && InRange(5, 10, 600) && Integer(5)
             && InRange(6, 0, 600) && Integer(6)))
         {
-            status.Text = "Проверьте значения. Пороги загрузки 5–100%, температуры 5–150 °C; интервалы целые.";
+            status.Text = UiText.Get("Проверьте значения. Пороги загрузки 5–100%, температуры 5–150 °C; интервалы целые.");
             return Task.CompletedTask;
         }
         dashboard.ChangeMonitoringSettings(new((int)values[0], values[1], values[2], values[3], values[4],
             (int)values[5], (int)values[6], background.IsToggled));
-        status.Text = "Настройки для сервера сохранены.";
+        status.Text = UiText.Get("Настройки для сервера сохранены.");
         return Task.CompletedTask;
     }
 
 #if ANDROID
     private async Task StartBackgroundAsync()
     {
-        status.Text = !model.Options.Background ? "Сохраните разрешение опроса в фоне для этого профиля."
-            : !dashboard.Connected ? "Сначала откройте SSH-сеанс на вкладке «Обзор»."
-            : await AndroidMonitoringService.StartAsync() ? "Запрошен запуск фонового мониторинга."
-            : "Android не разрешил запустить мониторинг. Проверьте разрешение уведомлений.";
+        status.Text = !model.Options.Background ? UiText.Get("Сохраните разрешение опроса в фоне для этого профиля.")
+            : !dashboard.Connected ? UiText.Get("Сначала откройте SSH-сеанс на вкладке «Обзор».")
+            : await AndroidMonitoringService.StartAsync() ? UiText.Get("Запрошен запуск фонового мониторинга.")
+            : UiText.Get("Android не разрешил запустить мониторинг. Проверьте разрешение уведомлений.");
     }
 #endif
 

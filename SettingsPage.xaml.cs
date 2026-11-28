@@ -25,15 +25,15 @@ public partial class SettingsPage : ContentPage
     private async void ImportClicked(object? sender, EventArgs e)
     {
         if (model.ImportKeyCommand.CanExecute(null) &&
-            await DisplayAlertAsync("Импорт ключа", "Сохранение нового ключа заменит предыдущий ключ этого профиля и закроет его соединения.",
-                "Выбрать файл", "Отмена"))
+            await DisplayAlertAsync(UiText.Get("Импорт ключа"), UiText.Get("Сохранение нового ключа заменит предыдущий ключ этого профиля и закроет его соединения."),
+                UiText.Get("Выбрать файл"), UiText.Get("Отмена")))
             model.ImportKeyCommand.Execute(null);
     }
 
     private async void RemoveClicked(object? sender, EventArgs e)
     {
         if (model.RemoveKeyCommand.CanExecute(null) &&
-            await DisplayAlertAsync("Удалить ключ?", $"Сеансы сервера «{model.ProfileName}» будут закрыты.", "Удалить", "Отмена"))
+            await DisplayAlertAsync(UiText.Get("Удалить ключ?"), UiText.Format("Сеансы сервера «{0}» будут закрыты.", model.ProfileName), UiText.Get("Удалить"), UiText.Get("Отмена")))
             model.RemoveKeyCommand.Execute(null);
     }
 

@@ -14,11 +14,11 @@ public sealed record MetricDefinition(string Code, string Name, string Unit)
     public static IReadOnlyList<MetricDefinition> All { get; } =
     [
         new("cpu", "CPU", "%"), new("ram", "RAM", "%"), new("swap", "Swap", "%"),
-        new("disk", "Заполнение дисков", "%"), new("temp", "Температура CPU", "°C"),
-        new("rx", "Сеть · приём", "Б/с"), new("tx", "Сеть · передача", "Б/с"),
-        new("read", "Диски · чтение", "Б/с"), new("write", "Диски · запись", "Б/с"),
-        new("load1", "Load Average · 1 мин", ""), new("load5", "Load Average · 5 мин", ""),
-        new("load15", "Load Average · 15 мин", ""), new("processes", "Процессы", "")
+        new("disk", UiText.Get("Заполнение дисков"), "%"), new("temp", UiText.Get("Температура CPU"), "°C"),
+        new("rx", UiText.Get("Сеть · приём"), UiText.Get("Б/с")), new("tx", UiText.Get("Сеть · передача"), UiText.Get("Б/с")),
+        new("read", UiText.Get("Диски · чтение"), UiText.Get("Б/с")), new("write", UiText.Get("Диски · запись"), UiText.Get("Б/с")),
+        new("load1", UiText.Get("Load Average · 1 мин"), ""), new("load5", UiText.Get("Load Average · 5 мин"), ""),
+        new("load15", UiText.Get("Load Average · 15 мин"), ""), new("processes", UiText.Get("Процессы"), "")
     ];
 }
 

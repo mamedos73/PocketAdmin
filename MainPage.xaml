@@ -17,12 +17,12 @@
             <Border Style="{StaticResource DashboardCard}" Padding="14">
                 <VerticalStackLayout Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
-                        <Label Text="Фоновый мониторинг" Style="{StaticResource DashboardHeading}" VerticalOptions="Center" />
+                        <Label Text="{local:Ui Key='Фоновый мониторинг'}" Style="{StaticResource DashboardHeading}" VerticalOptions="Center" />
                         <Switch Grid.Column="1" x:Name="BackgroundToggle" Toggled="BackgroundToggled"
-                                SemanticProperties.Description="Фоновый мониторинг" />
+                                SemanticProperties.Description="{local:Ui Key='Фоновый мониторинг'}" />
                     </Grid>
                     <Label x:Name="BackgroundStatus" Style="{StaticResource DashboardMuted}" />
-                    <Button Text="Соединения при блокировке" Clicked="OpenConnectionPolicy" />
+                    <Button Text="{local:Ui Key='Соединения при блокировке'}" Clicked="OpenConnectionPolicy" />
                 </VerticalStackLayout>
             </Border>
             <Button Text="{local:Ui Key='История и уведомления'}" Clicked="OpenMonitoring" />
@@ -88,7 +88,7 @@
                             <Label Grid.Row="1" Text="0%" VerticalOptions="End" Style="{StaticResource DashboardMuted}" FontSize="11" />
                         </Grid>
                         <local:CpuChartView Grid.Column="1" ChartData="{Binding CpuChart}" HeightRequest="96"
-                                            SemanticProperties.Description="График загрузки CPU за последние 60 секунд" />
+                                            SemanticProperties.Description="{local:Ui Key='График загрузки CPU за последние 60 секунд'}" />
                     </Grid>
                     <Grid ColumnDefinitions="*,Auto">
                         <Label Text="{local:Ui Key='60 с назад'}" Style="{StaticResource DashboardMuted}" FontSize="11" />
@@ -112,7 +112,7 @@
                         <Label Text="{local:Ui Key='Технические файловые системы'}" VerticalTextAlignment="Center"
                                Style="{StaticResource DashboardMuted}" />
                         <Switch Grid.Column="1" IsToggled="{Binding ShowTechnicalFileSystems}"
-                                SemanticProperties.Description="Показать технические файловые системы" />
+                                SemanticProperties.Description="{local:Ui Key='Показать технические файловые системы'}" />
                     </Grid>
                     <Label Text="{local:Ui Key='Данные о дисках недоступны'}" IsVisible="{Binding HasNoDisks}"
                            Style="{StaticResource DashboardMuted}" />

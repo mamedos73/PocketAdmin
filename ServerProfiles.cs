@@ -60,9 +60,9 @@ internal sealed class ServerProfileService : IServerProfileService
                     loaded.Profiles.Select(p => p.Id).Distinct().Count() == loaded.Profiles.Count)
                     state = loaded;
                 else
-                    StorageError = "Список профилей повреждён. Исходная запись сохранена.";
+                    StorageError = UiText.Get("Список профилей повреждён. Исходная запись сохранена.");
             }
-            catch (JsonException) { StorageError = "Список профилей повреждён. Исходная запись сохранена."; }
+            catch (JsonException) { StorageError = UiText.Get("Список профилей повреждён. Исходная запись сохранена."); }
             return;
         }
         state = new State([], null);
@@ -99,7 +99,7 @@ internal sealed class ServerProfileService : IServerProfileService
         if (index < 0)
         {
             if (next.Count >= Limit)
-                throw new SshUserException($"Можно сохранять до {Limit} серверов.");
+                throw new SshUserException(UiText.Format("Можно сохранять до {0} серверов.", Limit));
             checkedProfile = checkedProfile with { FingerprintTrusted = false, LastConnected = null };
             next.Add(checkedProfile);
         }
@@ -125,7 +125,7 @@ internal sealed class ServerProfileService : IServerProfileService
         var profile = Require(id);
         if (!string.Equals(profile.Host, host, StringComparison.OrdinalIgnoreCase) ||
             profile.Port != port || !IsFingerprint(fingerprint))
-            throw new SshUserException("Адрес или порт изменился. Проверьте отпечаток заново.");
+            throw new SshUserException(UiText.Get("Адрес или порт изменился. Проверьте отпечаток заново."));
         var updated = profile with { Fingerprint = fingerprint, FingerprintTrusted = true };
         Commit(state with { Profiles = state.Profiles.Select(p => p.Id == id ? updated : p).ToList() });
         return updated;
@@ -156,14 +156,14 @@ internal sealed class ServerProfileService : IServerProfileService
     public int Import(string json)
     {
         if (json.Length > MaximumJsonLength)
-            throw new SshUserException("JSON превышает допустимый размер.");
+            throw new SshUserException(UiText.Get("JSON превышает допустимый размер."));
         Exchange? document;
         try { document = JsonSerializer.Deserialize<Exchange>(json); }
-        catch (JsonException) { throw new SshUserException("Не удалось прочитать JSON профилей."); }
+        catch (JsonException) { throw new SshUserException(UiText.Get("Не удалось прочитать JSON профилей.")); }
         if (document is not { Version: 1, Profiles: not null } || document.Profiles.Count > Limit - state.Profiles.Count)
-            throw new SshUserException("Версия файла не поддерживается или превышен лимит профилей.");
+            throw new SshUserException(UiText.Get("Версия файла не поддерживается или превышен лимит профилей."));
         var imported = document.Profiles.Select(row => row is null
-            ? throw new SshUserException("В JSON есть пустой профиль.")
+            ? throw new SshUserException(UiText.Get("В JSON есть пустой профиль."))
             : Validate(new ServerProfile(Guid.NewGuid(), row.Name, row.Host, row.Port, row.User, row.Fingerprint, false))).ToList();
         var next = state.Profiles.Concat(imported).ToList();
         Commit(new State(next, state.Active ?? next.FirstOrDefault()?.Id));
@@ -193,23 +193,23 @@ internal sealed class ServerProfileService : IServerProfileService
         if (IPAddress.TryParse(host, out var ip))
             host = ip.ToString();
         else if (Uri.CheckHostName(host) != UriHostNameType.Dns || host.Length > 253)
-            throw new SshUserException("Укажите IPv4, IPv6 или DNS-имя сервера.");
+            throw new SshUserException(UiText.Get("Укажите IPv4, IPv6 или DNS-имя сервера."));
         string name = profile.Name?.Trim() ?? "";
         string user = profile.User?.Trim() ?? "";
         string fingerprint = profile.Fingerprint?.Trim().TrimEnd('=') ?? "";
         if (profile.Id == Guid.Empty || name.Length is < 1 or > 80 || name.Any(char.IsControl))
-            throw new SshUserException("Укажите название сервера до 80 символов.");
+            throw new SshUserException(UiText.Get("Укажите название сервера до 80 символов."));
         if (profile.Port is < 1 or > 65535)
-            throw new SshUserException("Укажите порт от 1 до 65535.");
+            throw new SshUserException(UiText.Get("Укажите порт от 1 до 65535."));
         if (user.Length is < 1 or > 128 || user.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
-            throw new SshUserException("Укажите имя пользователя SSH без пробелов.");
+            throw new SshUserException(UiText.Get("Укажите имя пользователя SSH без пробелов."));
         if (fingerprint.Length > 0 && !IsFingerprint(fingerprint))
-            throw new SshUserException("Укажите отпечаток Ed25519 в формате SHA256:… или оставьте поле пустым.");
+            throw new SshUserException(UiText.Get("Укажите отпечаток Ed25519 в формате SHA256:… или оставьте поле пустым."));
         return profile with { Name = name, Host = host, User = user, Fingerprint = fingerprint };
     }
 
     private ServerProfile Require(Guid id) =>
-        state.Profiles.FirstOrDefault(p => p.Id == id) ?? throw new SshUserException("Профиль больше не существует.");
+        state.Profiles.FirstOrDefault(p => p.Id == id) ?? throw new SshUserException(UiText.Get("Профиль больше не существует."));
 
     private void Commit(State next)
     {

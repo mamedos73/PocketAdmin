@@ -44,8 +44,8 @@ public partial class FilesPage : ContentPage
 
     private async void PathClicked(object? sender, EventArgs e)
     {
-        string? path = await DisplayPromptAsync("Открыть каталог", "Абсолютный или относительный путь",
-            "Открыть", "Отмена", initialValue: model.Path);
+        string? path = await DisplayPromptAsync(UiText.Get("Открыть каталог"), UiText.Get("Абсолютный или относительный путь"),
+            UiText.Get("Открыть"), UiText.Get("Отмена"), initialValue: model.Path);
         if (!string.IsNullOrWhiteSpace(path))
         {
             try { await model.NavigateAsync(RemotePath.Resolve(model.Path, path)); }
@@ -55,7 +55,7 @@ public partial class FilesPage : ContentPage
 
     private async void CreateClicked(object? sender, EventArgs e)
     {
-        string? name = await DisplayPromptAsync("Новый каталог", "Имя каталога", "Создать", "Отмена");
+        string? name = await DisplayPromptAsync(UiText.Get("Новый каталог"), UiText.Get("Имя каталога"), UiText.Get("Создать"), UiText.Get("Отмена"));
         if (name is not null)
             await model.CreateAsync(name);
     }
@@ -89,16 +89,16 @@ public partial class FilesPage : ContentPage
             if (!entry.Regular && !entry.Directory)
             {
                 await DisplayAlertAsync(entry.Name, entry.Kind == SftpEntryKind.Link
-                    ? "Символическая ссылка. Операции по ссылке недоступны."
-                    : "Специальный файл Linux. Операции с ним недоступны.", "Закрыть");
+                    ? UiText.Get("Символическая ссылка. Операции по ссылке недоступны.")
+                    : UiText.Get("Специальный файл Linux. Операции с ним недоступны."), UiText.Get("Закрыть"));
                 return;
             }
 
             string[] options = entry.Regular
-                ? ["Скачать", "Просмотреть", "Редактировать", "Переименовать / переместить"]
-                : ["Открыть каталог", "Переименовать / переместить"];
-            string? action = await DisplayActionSheetAsync(entry.Name, "Закрыть", "Удалить", options);
-            switch (action)
+                ? [UiText.Get("Скачать"), UiText.Get("Просмотреть"), UiText.Get("Редактировать"), UiText.Get("Переименовать / переместить")]
+                : [UiText.Get("Открыть каталог"), UiText.Get("Переименовать / переместить")];
+            string? action = await DisplayActionSheetAsync(entry.Name, UiText.Get("Закрыть"), UiText.Get("Удалить"), options);
+            switch (UiText.MatchAction(action, "Открыть каталог", "Скачать", "Просмотреть", "Редактировать", "Переименовать / переместить", "Удалить"))
             {
                 case "Открыть каталог":
                     await model.NavigateAsync(entry.Path);
@@ -110,20 +110,20 @@ public partial class FilesPage : ContentPage
                 case "Редактировать":
                     var document = await model.GetTextAsync(entry);
                     if (document is not null)
-                        await Navigation.PushModalAsync(new TextEditorPage(model, document, action == "Редактировать"));
+                        await Navigation.PushModalAsync(new TextEditorPage(model, document, action == UiText.Get("Редактировать")));
                     break;
                 case "Переименовать / переместить":
-                    string? target = await DisplayPromptAsync("Переименовать или переместить",
-                        "Введите новое имя или полный путь вместе с именем.", "Применить", "Отмена",
+                    string? target = await DisplayPromptAsync(UiText.Get("Переименовать или переместить"),
+                        UiText.Get("Введите новое имя или полный путь вместе с именем."), UiText.Get("Применить"), UiText.Get("Отмена"),
                         initialValue: entry.Path);
                     if (!string.IsNullOrWhiteSpace(target))
                         await model.MoveAsync(entry, target);
                     break;
                 case "Удалить":
                     string message = entry.Directory
-                        ? $"Удалить пустой каталог «{entry.Path}»?"
-                        : $"Удалить файл «{entry.Path}»?";
-                    if (await DisplayAlertAsync("Подтвердите удаление", message, "Удалить", "Отмена"))
+                        ? UiText.Format("Удалить пустой каталог «{0}»?", entry.Path)
+                        : UiText.Format("Удалить файл «{0}»?", entry.Path);
+                    if (await DisplayAlertAsync(UiText.Get("Подтвердите удаление"), message, UiText.Get("Удалить"), UiText.Get("Отмена")))
                         await model.DeleteAsync(entry);
                     break;
             }
@@ -159,16 +159,16 @@ public partial class FilesPage : ContentPage
                 }
             }
             if (string.IsNullOrEmpty(name))
-                name = await DisplayPromptAsync("Загрузка файла", "Введите имя для сохранения на Ubuntu.",
-                    "Продолжить", "Отмена");
+                name = await DisplayPromptAsync(UiText.Get("Загрузка файла"), UiText.Get("Введите имя для сохранения на Ubuntu."),
+                    UiText.Get("Продолжить"), UiText.Get("Отмена"));
             if (string.IsNullOrEmpty(name))
                 return;
 
             await using var input = resolver.OpenInputStream(document) ?? throw new IOException();
-            await model.UploadAsync(name, input, size, existing => DisplayAlertAsync("Подтвердите перезапись",
-                $"Заменить файл «{existing.Path}»?", "Перезаписать", "Отмена"));
+            await model.UploadAsync(name, input, size, existing => DisplayAlertAsync(UiText.Get("Подтвердите перезапись"),
+                UiText.Format("Заменить файл «{0}»?", existing.Path), UiText.Get("Перезаписать"), UiText.Get("Отмена")));
         }
-        catch (Exception) { model.SetStatus("Не удалось открыть выбранный файл Android."); }
+        catch (Exception) { model.SetStatus(UiText.Get("Не удалось открыть выбранный файл Android.")); }
         finally { dialogOpen = false; }
 #else
         await Task.CompletedTask;
@@ -193,7 +193,7 @@ public partial class FilesPage : ContentPage
                 transferred = await model.DownloadAsync(entry, output);
             finished = transferred;
         }
-        catch (Exception) { model.SetStatus("Не удалось записать файл в выбранное место на Android."); }
+        catch (Exception) { model.SetStatus(UiText.Get("Не удалось записать файл в выбранное место на Android.")); }
         finally
         {
             // ACTION_CREATE_DOCUMENT создаёт отдельный документ. Удаляем только этот неполный результат.
@@ -202,9 +202,9 @@ public partial class FilesPage : ContentPage
                 try
                 {
                     if (!Android.Provider.DocumentsContract.DeleteDocument(resolver, document))
-                        model.SetStatus(model.Status + " В выбранном месте остался неполный файл.");
+                        model.SetStatus(model.Status + UiText.Get(" В выбранном месте остался неполный файл."));
                 }
-                catch (Exception) { model.SetStatus(model.Status + " В выбранном месте остался неполный файл."); }
+                catch (Exception) { model.SetStatus(model.Status + UiText.Get(" В выбранном месте остался неполный файл.")); }
             }
         }
 #else
@@ -238,9 +238,9 @@ internal sealed class TextEditorPage : ContentPage
             IsSpellCheckEnabled = false, IsTextPredictionEnabled = false,
             TextColor = Color.FromArgb("#E5EEF9")
         };
-        var close = new Button { Text = "Закрыть" };
+        var close = new Button { Text = UiText.Get("Закрыть") };
         close.Clicked += async (_, _) => await CloseAsync();
-        save = new Button { Text = "Сохранить", IsVisible = editable, IsEnabled = false };
+        save = new Button { Text = UiText.Get("Сохранить"), IsVisible = editable, IsEnabled = false };
         save.Clicked += async (_, _) => await SaveAsync();
         editor.TextChanged += (_, _) => UpdateSave();
         var actions = new HorizontalStackLayout { Spacing = 5, Children = { close, save } };
@@ -263,7 +263,7 @@ internal sealed class TextEditorPage : ContentPage
         var progress = new ProgressBar { ProgressColor = Color.FromArgb("#6EE7D2") };
         progress.SetBinding(ProgressBar.ProgressProperty, nameof(FilesViewModel.Fraction));
         progress.SetBinding(IsVisibleProperty, nameof(FilesViewModel.HasProgressBar));
-        var cancel = new Button { Text = "Отменить передачу" };
+        var cancel = new Button { Text = UiText.Get("Отменить передачу") };
         cancel.SetBinding(IsVisibleProperty, nameof(FilesViewModel.Busy));
         cancel.Clicked += (_, _) => model.Cancel();
         var footer = new VerticalStackLayout { Spacing = 3, Children = { status, speed, progress, cancel } };
@@ -294,8 +294,8 @@ internal sealed class TextEditorPage : ContentPage
         UpdateSave();
         try
         {
-            if (!await DisplayAlertAsync("Сохранение", $"Перезаписать файл «{original.Entry.Path}»?",
-                "Сохранить", "Отмена"))
+            if (!await DisplayAlertAsync(UiText.Get("Сохранение"), UiText.Format("Перезаписать файл «{0}»?", original.Entry.Path),
+                UiText.Get("Сохранить"), UiText.Get("Отмена")))
                 return;
             var saved = await model.SaveAsync(original, editor.Text ?? "");
             if (saved is not null)
@@ -312,8 +312,8 @@ internal sealed class TextEditorPage : ContentPage
         UpdateSave();
         try
         {
-            if (Dirty && !await DisplayAlertAsync("Несохранённые изменения",
-                "Выйти из редактора и отбросить изменения?", "Отбросить", "Продолжить редактирование"))
+            if (Dirty && !await DisplayAlertAsync(UiText.Get("Несохранённые изменения"),
+                UiText.Get("Выйти из редактора и отбросить изменения?"), UiText.Get("Отбросить"), UiText.Get("Продолжить редактирование")))
                 return;
             editor.Unfocus();
             await Navigation.PopModalAsync();

@@ -7,7 +7,14 @@ public sealed record MonitoringOptions(int PollSeconds = 10, double Cpu = 90, do
     public static readonly MonitoringOptions Default = new();
 }
 
-public sealed record MonitoringAlert(DateTimeOffset Time, string Code, string Message);
+public sealed record MonitoringAlert(DateTimeOffset Time, string Code, string Message)
+{
+    internal const int NotificationCooldownSeconds = 60;
+
+    internal static bool IsDuplicate(long eventTime, long previousNotification) =>
+        previousNotification > 0 && eventTime >= previousNotification &&
+        eventTime - previousNotification < NotificationCooldownSeconds;
+}
 
 public interface IAlertService
 {

@@ -20,11 +20,11 @@ internal sealed class ConnectionManager<T>(Func<ServerProfile, T> create, int li
     internal T Open(ServerProfile profile)
     {
         if (closing.Contains(profile.Id))
-            throw new SshUserException("Сеанс ещё закрывается.");
+            throw new SshUserException(UiText.Get("Сеанс ещё закрывается."));
         if (sessions.TryGetValue(profile.Id, out var existing))
             return existing;
         if (sessions.Count >= Limit)
-            throw new SshUserException($"Открыто {Limit} сеанса. Закройте один из них на экране «Серверы».");
+            throw new SshUserException(UiText.Format("Открыто {0} сеанса. Закройте один из них на экране «Серверы».", Limit));
         var session = create(profile);
         sessions.Add(profile.Id, session);
         return session;

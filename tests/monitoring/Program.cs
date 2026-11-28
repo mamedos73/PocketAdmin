@@ -13,6 +13,9 @@ if (args is ["--command"])
     return;
 }
 
+Check(MonitoringAlert.IsDuplicate(120, 100) && !MonitoringAlert.IsDuplicate(160, 100) &&
+    !MonitoringAlert.IsDuplicate(100, 120), "notification cooldown and system clock adjustment");
+
 const string fixture = """
     @stat
     cpu 100 0 20 190

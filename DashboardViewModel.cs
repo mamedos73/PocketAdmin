@@ -27,14 +27,14 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
         ? $"{percent:0.#}%"
         : telemetry?.Cpu is null ? UiText.Get("Загрузка недоступна") : UiText.Get("Ожидается следующее измерение");
     public string Processor => telemetry?.Processor ?? UiText.Get("Модель процессора недоступна");
-    public string CpuCores => telemetry?.LogicalCores is int cores ? $"Логических CPU: {cores}" : "Число логических CPU недоступно";
+    public string CpuCores => telemetry?.LogicalCores is int cores ? UiText.Format("Логических CPU: {0}", cores) : UiText.Get("Число логических CPU недоступно");
     public string CpuTemperature => telemetry?.Temperature is double degrees
-        ? $"Температура CPU: {degrees:0.#} °C" : "Температура CPU недоступна";
+        ? UiText.Format("Температура CPU: {0:0.#} °C", degrees) : UiText.Get("Температура CPU недоступна");
     public string MemoryUsage => telemetry?.Memory is { } memory
-        ? $"{UbuntuTelemetry.FormatSize(memory.TotalKiB - memory.AvailableKiB)} из {UbuntuTelemetry.FormatSize(memory.TotalKiB)}"
+        ? UiText.Format("{0} из {1}", UbuntuTelemetry.FormatSize(memory.TotalKiB - memory.AvailableKiB), UbuntuTelemetry.FormatSize(memory.TotalKiB))
         : UiText.Get("Данные о памяти недоступны");
     public string MemoryAvailable => telemetry?.Memory is { } memory
-        ? $"Доступно: {UbuntuTelemetry.FormatSize(memory.AvailableKiB)}" : "";
+        ? UiText.Format("Доступно: {0}", UbuntuTelemetry.FormatSize(memory.AvailableKiB)) : "";
     private bool showTechnicalFileSystems;
     public bool ShowTechnicalFileSystems
     {
@@ -131,8 +131,8 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                     ApplyTelemetry(sample);
                     await StoreMonitoringAsync(sample, true);
                     token.ThrowIfCancellationRequested();
-                    SetMonitoringStatus($"Последнее обновление: {DateTime.Now:HH:mm:ss}" +
-                        (historyUnavailable ? " · история недоступна" : ""));
+                    SetMonitoringStatus(UiText.Format("Последнее обновление: {0:HH:mm:ss}", DateTime.Now) +
+                        (historyUnavailable ? UiText.Get(" · история недоступна") : ""));
                 }
                 catch (SshConnectionLostException error) when (!token.IsCancellationRequested)
                 {
@@ -144,16 +144,16 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                     UpdateCpuChart(null);
                     await StoreMonitoringAsync(null, false);
                     if (++telemetryTimeouts >= 2)
-                        await OnTransportLostAsync("Два последовательных тайм-аута команды мониторинга SSH.");
+                        await OnTransportLostAsync(UiText.Get("Два последовательных тайм-аута команды мониторинга SSH."));
                     else
-                        SetMonitoringStatus("Тайм-аут команды мониторинга SSH. Повторим опрос.");
+                        SetMonitoringStatus(UiText.Get("Тайм-аут команды мониторинга SSH. Повторим опрос."));
                 }
                 catch (Exception) when (!token.IsCancellationRequested)
                 {
                     previousCpu = null;
                     UpdateCpuChart(null);
                     await StoreMonitoringAsync(null, ssh.IsConnected);
-                    SetMonitoringStatus("Не удалось обновить показатели. Последние доступные данные сохранены.");
+                    SetMonitoringStatus(UiText.Get("Не удалось обновить показатели. Последние доступные данные сохранены."));
                 }
                 finally
                 {

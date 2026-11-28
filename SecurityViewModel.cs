@@ -1,4 +1,4 @@
-﻿namespace PocketAdmin;
+namespace PocketAdmin;
 
 internal sealed class SecurityViewModel(Func<IReadOnlyList<ServerProfile>> profiles)
 {
@@ -15,7 +15,7 @@ internal sealed class SecurityViewModel(Func<IReadOnlyList<ServerProfile>> profi
         var current = profiles().ToDictionary(profile => profile.Id, profile => profile.Name);
         var entries = await AuditRuntime.Store.ReadAsync(null, DateTimeOffset.UtcNow.AddDays(-30), null, AuditService.MaximumRows);
         foreach (Guid id in entries.Where(item => item.Server.HasValue).Select(item => item.Server!.Value).Distinct())
-            current.TryAdd(id, "Удалённый профиль " + id.ToString("N")[..8]);
+            current.TryAdd(id, UiText.Get("Удалённый профиль ") + id.ToString("N")[..8]);
         return current.Select(pair => (pair.Key, pair.Value)).OrderBy(item => item.Value).ToArray();
     }
 
@@ -26,8 +26,8 @@ internal sealed class SecurityViewModel(Func<IReadOnlyList<ServerProfile>> profi
 
     internal static string Status(AuditOutcome outcome) => outcome switch
     {
-        AuditOutcome.Success => "выполнено", AuditOutcome.Failed => "ошибка",
-        AuditOutcome.Denied => "отклонено", _ => "отменено"
+        AuditOutcome.Success => UiText.Get("выполнено"), AuditOutcome.Failed => UiText.Get("ошибка"),
+        AuditOutcome.Denied => UiText.Get("отклонено"), _ => UiText.Get("отменено")
     };
 
     internal static string Caption(AuditAction action) => action switch

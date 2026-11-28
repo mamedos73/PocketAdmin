@@ -33,14 +33,14 @@ public sealed partial class DashboardViewModel
     public Color ConnectionColor => Color.FromArgb(ssh.IsConnected ? "#5EEAD4" : "#B8C7D9");
     public bool HasServerInfo => serverInfo is not null;
     public string ServerName => serverInfo?.HostName ?? "";
-    public string ServerKernel => serverInfo is null ? "" : $"Ядро Linux · {serverInfo.Kernel}";
+    public string ServerKernel => serverInfo is null ? "" : UiText.Format("Ядро Linux · {0}", serverInfo.Kernel);
     public string ServerUptime => (telemetry is null ? serverInfo?.Uptime : telemetry.Uptime) is TimeSpan uptime
-        ? $"Время работы · {uptime.Days} д. {uptime.Hours} ч. {uptime.Minutes} мин. {uptime.Seconds} с."
-        : "Время работы недоступно";
+        ? UiText.Format("Время работы · {0} д. {1} ч. {2} мин. {3} с.", uptime.Days, uptime.Hours, uptime.Minutes, uptime.Seconds)
+        : UiText.Get("Время работы недоступно");
     public bool CanEnterPassphrase => !isBusy && !HasServerInfo;
     public string SettingsStatus => settingsStatus;
     private string KeyMetadataName => "public-key-" + profile.Id.ToString("N");
-    public string KeyDetails => Preferences.Default.Get(KeyMetadataName, "Для сохранённого ключа отпечаток появится после подключения.");
+    public string KeyDetails => Preferences.Default.Get(KeyMetadataName, UiText.Get("Для сохранённого ключа отпечаток появится после подключения."));
     internal Guid ProfileId => profile.Id;
 
     private void SaveKeyMetadata(Renci.SshNet.PrivateKeyFile key)
@@ -98,7 +98,7 @@ public sealed partial class DashboardViewModel
         if (serverInfo is not null)
         {
             await DisconnectAsync();
-            AddConnectionLog("SSH отключён пользователем.");
+            AddConnectionLog(UiText.Get("SSH отключён пользователем."));
             return;
         }
 
@@ -116,31 +116,31 @@ public sealed partial class DashboardViewModel
         byte[]? bytes = null;
         try
         {
-            AddConnectionLog("Проверка настроек адреса, порта и пользователя.");
+            AddConnectionLog(UiText.Get("Проверка настроек адреса, порта и пользователя."));
             ValidateEndpoint(endpoint.Host, endpoint.Port, endpoint.User);
             bool hasTrustedFingerprint = IsValidFingerprint(endpoint.Fingerprint);
             AddConnectionLog(hasTrustedFingerprint
-                ? "Настройки и доверенный отпечаток найдены."
-                : "Доверенный отпечаток отсутствует или имеет неверный формат. Сетевое подключение заблокировано.");
-            AddConnectionLog("Загрузка приватного ключа из защищённого хранилища.");
+                ? UiText.Get("Настройки и доверенный отпечаток найдены.")
+                : UiText.Get("Доверенный отпечаток отсутствует или имеет неверный формат. Сетевое подключение заблокировано."));
+            AddConnectionLog(UiText.Get("Загрузка приватного ключа из защищённого хранилища."));
             try
             {
                 bytes = await LoadPrivateKeyAsync();
             }
             catch (SshUserException error) when (!hasTrustedFingerprint)
             {
-                AddConnectionLog($"Ошибка хранилища: {error.Message}");
+                AddConnectionLog(UiText.Format("Ошибка хранилища: {0}", error.Message));
             }
             if (!hasTrustedFingerprint)
             {
                 if (bytes is not null)
-                    AddConnectionLog("Ключ загружен из защищённого хранилища.");
-                throw new SshUserException("В настройках сохраните доверенный отпечаток ключа сервера Ed25519 (SHA256:…).");
+                    AddConnectionLog(UiText.Get("Ключ загружен из защищённого хранилища."));
+                throw new SshUserException(UiText.Get("В настройках сохраните доверенный отпечаток ключа сервера Ed25519 (SHA256:…)."));
             }
             if (bytes is null)
-                throw new SshUserException("Не удалось загрузить приватный ключ из защищённого хранилища.");
+                throw new SshUserException(UiText.Get("Не удалось загрузить приватный ключ из защищённого хранилища."));
 
-            AddConnectionLog("Ключ загружен. Проверяем формат и парольную фразу, если она нужна.");
+            AddConnectionLog(UiText.Get("Ключ загружен. Проверяем формат и парольную фразу, если она нужна."));
             // Progress передаёт события SSH.NET в поток интерфейса.
             var progress = new Progress<string>(AddConnectionLog);
             AppSecurity.Demand();
@@ -158,7 +158,7 @@ public sealed partial class DashboardViewModel
             await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshConnect, AuditOutcome.Success);
             SetConnectionStatus(UiText.Get("Подключено по SSH"));
             RecordConnection();
-            AddConnectionLog("Результат: соединение установлено, сведения о сервере получены.");
+            AddConnectionLog(UiText.Get("Результат: соединение установлено, сведения о сервере получены."));
             RefreshSession();
             AppSecurity.ClearSessionClosure(profile.Id);
             reconnectAllowed = string.IsNullOrEmpty(secret);
@@ -196,11 +196,11 @@ public sealed partial class DashboardViewModel
     private static void ValidateEndpoint(string? host, int port, string? user)
     {
         if (Uri.CheckHostName(host) == UriHostNameType.Unknown && !IPAddress.TryParse(host, out _))
-            throw new SshUserException("Введите IP-адрес или DNS-имя сервера в настройках.");
+            throw new SshUserException(UiText.Get("Введите IP-адрес или DNS-имя сервера в настройках."));
         if (port is < 1 or > 65535)
-            throw new SshUserException("Введите порт от 1 до 65535 в настройках.");
+            throw new SshUserException(UiText.Get("Введите порт от 1 до 65535 в настройках."));
         if (string.IsNullOrEmpty(user) || user.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
-            throw new SshUserException("Введите имя пользователя Ubuntu в настройках.");
+            throw new SshUserException(UiText.Get("Введите имя пользователя Ubuntu в настройках."));
     }
 
     private async Task<byte[]> LoadPrivateKeyAsync()
@@ -212,11 +212,11 @@ public sealed partial class DashboardViewModel
         }
         catch (Exception)
         {
-            throw new SshUserException("Не удалось открыть защищённое хранилище Android. Импортируйте ключ заново в настройках.");
+            throw new SshUserException(UiText.Get("Не удалось открыть защищённое хранилище Android. Импортируйте ключ заново в настройках."));
         }
 
         if (string.IsNullOrEmpty(encoded))
-            throw new SshUserException("Ключ в защищённом хранилище отсутствует. Импортируйте приватный ключ Ed25519 в настройках.");
+            throw new SshUserException(UiText.Get("Ключ в защищённом хранилище отсутствует. Импортируйте приватный ключ Ed25519 в настройках."));
 
         try
         {
@@ -229,7 +229,7 @@ public sealed partial class DashboardViewModel
         {
             // Содержимое защищённого хранилища не попадает в сообщение.
         }
-        throw new SshUserException("Сохранённый ключ не удалось прочитать. Импортируйте его заново в настройках.");
+        throw new SshUserException(UiText.Get("Сохранённый ключ не удалось прочитать. Импортируйте его заново в настройках."));
     }
 
     internal Func<Task>? CloseFileSession { get; set; }
@@ -241,7 +241,7 @@ public sealed partial class DashboardViewModel
         var saved = endpoint;
         ValidateEndpoint(saved.Host, saved.Port, saved.User);
         if (!IsValidFingerprint(saved.Fingerprint))
-            throw new SshUserException("Сохраните доверенный отпечаток SSH в настройках.");
+            throw new SshUserException(UiText.Get("Сохраните доверенный отпечаток SSH в настройках."));
         byte[] key = await LoadPrivateKeyAsync();
         try
         {
@@ -267,12 +267,12 @@ public sealed partial class DashboardViewModel
         {
             int size = await input.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false);
             if (size == 0 || size > MaximumKeySize)
-                throw new SshUserException("Выберите непустой файл SSH-ключа размером до 64 КБ.");
+                throw new SshUserException(UiText.Get("Выберите непустой файл SSH-ключа размером до 64 КБ."));
 
             key = buffer[..size];
             using var parsed = await Task.Run(() => SshService.ReadKey(key, secret));
 
-            if (!await AuditRuntime.AuthorizeAsync(profile.Id, AuditAction.KeyReplace, "Подтвердите сохранение ключа SSH"))
+            if (!await AuditRuntime.AuthorizeAsync(profile.Id, AuditAction.KeyReplace, UiText.Get("Подтвердите сохранение ключа SSH")))
                 return;
             // Храним исходный файл ключа в SecureStorage, включая его шифрование, если оно было.
             await DisconnectAsync();
@@ -281,7 +281,7 @@ public sealed partial class DashboardViewModel
             await AuditRuntime.TrackAsync(profile.Id, AuditAction.KeyReplace,
                 () => profiles.WriteKeyAsync(profile.Id, Convert.ToBase64String(key)));
             SaveKeyMetadata(parsed);
-            SetSettingsStatus("Приватный ключ Ed25519 сохранён.");
+            SetSettingsStatus(UiText.Get("Приватный ключ Ed25519 сохранён."));
         }
         finally
         {
@@ -295,7 +295,7 @@ public sealed partial class DashboardViewModel
     {
 #if ANDROID
         var activity = Platform.CurrentActivity as MainActivity
-            ?? throw new SshUserException("Откройте приложение, чтобы выбрать файл ключа.");
+            ?? throw new SshUserException(UiText.Get("Откройте приложение, чтобы выбрать файл ключа."));
         return await activity.OpenPrivateKeyAsync();
 #else
         var file = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Выберите приватный ключ Ed25519" });
@@ -305,7 +305,7 @@ public sealed partial class DashboardViewModel
 
     private async Task RemoveKeyAsync()
     {
-        if (!await AuditRuntime.AuthorizeAsync(profile.Id, AuditAction.KeyDelete, "Подтвердите удаление ключа SSH"))
+        if (!await AuditRuntime.AuthorizeAsync(profile.Id, AuditAction.KeyDelete, UiText.Get("Подтвердите удаление ключа SSH")))
             return;
         ImportPassphrase = "";
         Passphrase = "";
@@ -317,7 +317,7 @@ public sealed partial class DashboardViewModel
         Preferences.Default.Remove(KeyMetadataName);
         Notify(nameof(KeyDetails));
         await AuditRuntime.RecordAsync(profile.Id, AuditAction.KeyDelete, AuditOutcome.Success);
-        SetSettingsStatus("Приватный ключ удалён из приложения.");
+        SetSettingsStatus(UiText.Get("Приватный ключ удалён из приложения."));
     }
 
     private async Task DisconnectAsync()
@@ -361,7 +361,7 @@ public sealed partial class DashboardViewModel
         }
         catch (Exception)
         {
-            setStatus("Операцию выполнить не удалось. Проверьте настройки подключения или доступ к файлу ключа.");
+            setStatus(UiText.Get("Операцию выполнить не удалось. Проверьте настройки подключения или доступ к файлу ключа."));
         }
         finally
         {
@@ -400,7 +400,7 @@ public sealed partial class DashboardViewModel
     private void RecordConnection()
     {
         try { profiles.MarkConnected(profile.Id, endpoint); }
-        catch (Exception) { AddConnectionLog("Время подключения не удалось сохранить."); }
+        catch (Exception) { AddConnectionLog(UiText.Get("Время подключения не удалось сохранить.")); }
     }
 
     internal Task TestSshAsync(string? phrase) => RunAsync(async () =>
@@ -408,7 +408,7 @@ public sealed partial class DashboardViewModel
         if (Connected)
         {
             await ssh.ReadTelemetryAsync(CancellationToken.None);
-            AddConnectionLog("Действующий SSH-сеанс отвечает.");
+            AddConnectionLog(UiText.Get("Действующий SSH-сеанс отвечает."));
         }
         else
         {
@@ -454,7 +454,7 @@ public sealed partial class DashboardViewModel
     private void ShowConnectionError(string message)
     {
         SetConnectionStatus(message);
-        AddConnectionLog($"Ошибка: {message}");
+        AddConnectionLog(UiText.Format("Ошибка: {0}", message));
         if (!IsConnectionLogExpanded)
             ToggleConnectionLog();
     }
