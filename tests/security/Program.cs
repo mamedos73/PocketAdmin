@@ -35,6 +35,13 @@ Check(RecoverySchedule.IsOverlayAddress("100.64.0.1") && RecoverySchedule.IsOver
     RecoverySchedule.IsOverlayAddress("fd7a:115c:a1e0::42") && RecoverySchedule.IsOverlayAddress("fixture.example.ts.net.") &&
     !RecoverySchedule.IsOverlayAddress("100.128.0.1") && !RecoverySchedule.IsOverlayAddress("192.0.2.20"),
     "overlay VPN hint uses only tailnet-shaped addresses");
+var monitoringRun = new BackgroundRunPolicy();
+Check(monitoringRun.CanStart(true, true) && !monitoringRun.CanStart(false, true), "automatic monitoring respects saved profile permission");
+monitoringRun.Pause();
+Check(!monitoringRun.CanStart(true, true) && monitoringRun.CanStart(true, true, true), "pause blocks automatic start until explicit resume");
+Check(!monitoringRun.CanStart(true, false, true) && !monitoringRun.CanStart(false, true, true), "explicit resume respects lock and profile");
+monitoringRun.Resume();
+Check(monitoringRun.CanStart(true, true) && new BackgroundRunPolicy().CanStart(true, true), "new process discards pause");
 var options = new SecurityOptions(true, 30, true, false, true);
 Check(options.AllowsTransport(false) && !options.AllowsTransport(true), "background versus locked disconnect policy");
 Check((options with { Disconnect = false }).AllowsTransport(true), "retained background transport when explicitly permitted");

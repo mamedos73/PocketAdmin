@@ -7,11 +7,11 @@ internal static class MonitoringRuntime
     internal static MonitoringHistory History { get; } =
         new(Path.Combine(FileSystem.AppDataDirectory, "telemetry.sqlite3"));
     internal static event Action? BackgroundChanged;
-    internal static event Action? ManualStop;
-    internal static void RequestManualStop() => ManualStop?.Invoke();
+    internal static BackgroundRunPolicy RunPolicy { get; } = new();
     internal static bool BackgroundRunning { get; private set; }
     internal static bool BackgroundStarting { get; private set; }
-    internal static string BackgroundStatus => UiText.Get(backgroundStatus);
+    internal static string BackgroundStatus => UiText.Get(RunPolicy.Paused
+        ? "Фоновый мониторинг временно остановлен." : backgroundStatus);
     private static string backgroundStatus = Preferences.Default.Get("monitor-last-stop", "Фоновый мониторинг выключен.");
 
     internal static void PreserveLegacyDefaults(IEnumerable<ServerProfile> profiles)

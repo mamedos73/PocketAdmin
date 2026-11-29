@@ -18,11 +18,12 @@
             <Border Style="{StaticResource DashboardCard}" Padding="14">
                 <VerticalStackLayout Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
-                        <Label Text="{local:Ui Key='Фоновый мониторинг'}" Style="{StaticResource DashboardHeading}" VerticalOptions="Center" />
+                        <Label Text="{local:Ui Key='Разрешить опрос в фоне'}" Style="{StaticResource DashboardHeading}" VerticalOptions="Center" />
                         <Switch Grid.Column="1" x:Name="BackgroundToggle" Toggled="BackgroundToggled"
-                                SemanticProperties.Description="{local:Ui Key='Фоновый мониторинг'}" />
+                                SemanticProperties.Description="{local:Ui Key='Разрешить опрос в фоне'}" />
                     </Grid>
                     <Label x:Name="BackgroundStatus" Style="{StaticResource DashboardMuted}" />
+                    <Button x:Name="BackgroundAction" Clicked="BackgroundActionClicked" />
                     <Button Text="{local:Ui Key='Соединения при блокировке'}" Clicked="OpenConnectionPolicy" />
                 </VerticalStackLayout>
             </Border>

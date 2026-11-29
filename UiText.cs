@@ -291,6 +291,8 @@ public static class UiText
         ["SSH недоступен. Повторим подключение."] = "SSH unavailable. Retrying.",
         ["Переподключиться"] = "Reconnect",
         ["Отменить восстановление"] = "Cancel recovery",
+        ["Временно остановить"] = "Pause monitoring",
+        ["Фоновый мониторинг временно остановлен."] = "Background monitoring is paused for this app session.",
         ["Фоновый мониторинг запустится после подключения SSH."] = "Background monitoring will start after SSH connects.",
         ["Нет доступной сети Android."] = "No Android network available.",
         ["VPN-маршрут к серверу потерян."] = "The VPN route to the server was lost.",

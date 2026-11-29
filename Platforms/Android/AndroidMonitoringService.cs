@@ -29,7 +29,7 @@ public sealed class AndroidMonitoringService : Service
         return GetManager(Android.App.Application.Context)?.AreNotificationsEnabled() == true;
     }
 
-    internal static async Task<bool> StartAsync(bool requestPermission = true, Func<bool>? stillAllowed = null)
+    internal static async Task<bool> StartAsync(bool requestPermission = true, Func<bool>? stillAllowed = null, bool explicitResume = false)
     {
         if (requestingStart || MonitoringRuntime.BackgroundStarting || MonitoringRuntime.BackgroundRunning) return true;
         requestingStart = true;
@@ -37,12 +37,12 @@ public sealed class AndroidMonitoringService : Service
         try
         {
             var context = Platform.CurrentActivity;
-            if (context is null || !AppSecurity.CanInteract || stillAllowed?.Invoke() == false)
+            if (context is null || !MonitoringRuntime.RunPolicy.CanStart(stillAllowed?.Invoke() != false, AppSecurity.CanInteract, explicitResume))
                 return false;
             bool permitted = GetManager(context)?.AreNotificationsEnabled() == true;
             if (!permitted && requestPermission)
                 permitted = await RequestNotificationsAsync();
-            if (generation != startGeneration || !AppSecurity.CanInteract || stillAllowed?.Invoke() == false)
+            if (generation != startGeneration || !MonitoringRuntime.RunPolicy.CanStart(stillAllowed?.Invoke() != false, AppSecurity.CanInteract, explicitResume))
                 return false;
             if (!permitted)
             {
@@ -52,6 +52,7 @@ public sealed class AndroidMonitoringService : Service
             using var intent = new Intent(context, typeof(AndroidMonitoringService));
             stopAfterStartup = false;
             requestedStop = null;
+            MonitoringRuntime.RunPolicy.Resume();
             MonitoringRuntime.StartPending();
             if (OperatingSystem.IsAndroidVersionAtLeast(26)) context.StartForegroundService(intent);
             else context.StartService(intent);
@@ -63,6 +64,12 @@ public sealed class AndroidMonitoringService : Service
             return false;
         }
         finally { requestingStart = false; }
+    }
+
+    internal static void Pause()
+    {
+        MonitoringRuntime.RunPolicy.Pause();
+        Stop();
     }
 
     internal static void Stop(string? reason = null)
@@ -85,7 +92,7 @@ public sealed class AndroidMonitoringService : Service
         if (intent?.Action == "pocketadmin.monitoring.stop")
         {
             stopReason = "Фоновый мониторинг остановлен из уведомления.";
-            MonitoringRuntime.RequestManualStop();
+            Pause();
             StopSelf();
             return StartCommandResult.NotSticky;
         }
@@ -133,7 +140,7 @@ public sealed class AndroidMonitoringService : Service
             using var openIntent = new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.SingleTop);
             using var open = PendingIntent.GetActivity(this, 0, openIntent, PendingIntentFlags.Immutable);
             using var builder = Build(this, StatusChannel, UiText.Get("PocketAdmin · мониторинг"), UiText.Get("Опрос подключённых серверов включён"));
-            using var action = new Notification.Action.Builder(null, UiText.Get("Остановить"), stop).Build();
+            using var action = new Notification.Action.Builder(null, UiText.Get("Временно остановить"), stop).Build();
             return builder.SetOngoing(true).SetOnlyAlertOnce(true).SetContentIntent(open).AddAction(action).Build();
     }
 

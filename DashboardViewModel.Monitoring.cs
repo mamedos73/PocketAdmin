@@ -19,11 +19,11 @@ public sealed partial class DashboardViewModel
     internal bool WantsBackground => tracking && !retired && MonitoringSettings.Background;
     internal Action? BackgroundPreferenceChanged { get; set; }
 
-    internal async Task StartAllowedBackgroundAsync(bool userInitiated = false)
+    internal async Task StartAllowedBackgroundAsync(bool userInitiated = false, bool explicitResume = false)
     {
 #if ANDROID
         if (WantsBackground && Connected && AppSecurity.CanInteract)
-            await AndroidMonitoringService.StartAsync(requestPermission: userInitiated, stillAllowed: () => WantsBackground && Connected);
+            await AndroidMonitoringService.StartAsync(requestPermission: userInitiated, stillAllowed: () => WantsBackground && Connected, explicitResume: explicitResume);
 #else
         await Task.CompletedTask;
 #endif

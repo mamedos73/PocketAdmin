@@ -56,8 +56,24 @@ public partial class MainPage : ContentPage
         BackgroundStatus.Text = enabled && MonitoringRuntime.BackgroundRunning
             ? UiText.Get("Работает · уведомление Android активно")
             : !enabled ? UiText.Get("Фоновый мониторинг выключен.")
-            : Model.Connected ? MonitoringRuntime.BackgroundStatus : UiText.Get("Фоновый мониторинг запустится после подключения SSH.");
+            : Model.Connected || MonitoringRuntime.RunPolicy.Paused ? MonitoringRuntime.BackgroundStatus : UiText.Get("Фоновый мониторинг запустится после подключения SSH.");
+#if ANDROID
+        BackgroundAction.IsVisible = enabled && (Model.Connected || MonitoringRuntime.BackgroundRunning);
+        BackgroundAction.Text = UiText.Get(MonitoringRuntime.BackgroundRunning
+            ? "Временно остановить" : "Запустить фоновый мониторинг");
+        BackgroundAction.IsEnabled = !MonitoringRuntime.BackgroundStarting;
+#endif
         updatingBackground = false;
+    }
+
+    private async void BackgroundActionClicked(object? sender, EventArgs args)
+    {
+#if ANDROID
+        if (!AppSecurity.CanInteract) return;
+        if (MonitoringRuntime.BackgroundRunning) AndroidMonitoringService.Pause();
+        else await Model.StartAllowedBackgroundAsync(userInitiated: true, explicitResume: true);
+        UpdateBackground();
+#endif
     }
 
     private async void BackgroundToggled(object? sender, ToggledEventArgs args)
@@ -68,7 +84,7 @@ public partial class MainPage : ContentPage
         try
         {
             Model.ChangeMonitoringSettings(Model.MonitoringSettings with { Background = args.Value });
-            if (args.Value) await Model.StartAllowedBackgroundAsync(userInitiated: true);
+            if (args.Value) await Model.StartAllowedBackgroundAsync(userInitiated: true, explicitResume: true);
         }
         catch (Exception)
         {

@@ -16,7 +16,6 @@ public partial class AppShell : Shell
         MonitoringRuntime.BackgroundChanged += RefreshBackgroundMonitoring;
         var storage = new ServerProfileService(new MauiProfileStorage());
         if (storage.StorageError is null) MonitoringRuntime.PreserveLegacyDefaults(storage.Profiles);
-        MonitoringRuntime.ManualStop += DisableBackgroundPolling;
         connections = new ConnectionManager<ServerWorkspace>(profile => new ServerWorkspace(profile, storage));
         servers = new ServersViewModel(storage, connections, BindWorkspace, () => foreground);
         SettingsTab.ContentTemplate = new DataTemplate(() => new PreferencesPage(servers, () => current));
@@ -105,13 +104,6 @@ public partial class AppShell : Shell
             connections.Find(id)?.Dashboard.WakeNetworkMonitor(routeChanged: true);
     }
 
-    private void DisableBackgroundPolling()
-    {
-        foreach (Guid id in connections.SessionIds)
-            if (connections.Find(id)?.Dashboard is { WantsBackground: true } dashboard)
-                dashboard.ChangeMonitoringSettings(dashboard.MonitoringSettings with { Background = false });
-    }
-
     private void StopUnusedBackgroundService()
     {
 #if ANDROID
@@ -166,7 +158,6 @@ public partial class AppShell : Shell
         AppSecurity.Unlocked -= ResumeAllowedMonitoring;
         AppSecurity.DisconnectRequested -= CloseAllAsync;
         MonitoringRuntime.BackgroundChanged -= RefreshBackgroundMonitoring;
-        MonitoringRuntime.ManualStop -= DisableBackgroundPolling;
 #if ANDROID
         AndroidMonitoringService.Stop(UiText.Get("Окно PocketAdmin закрыто. Фоновая служба остановлена."));
 #endif

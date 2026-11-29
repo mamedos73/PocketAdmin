@@ -28,8 +28,8 @@
 		<ApplicationId>com.companyname.pocketadmin</ApplicationId>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>1.0.0-rc.7</ApplicationDisplayVersion>
-		<ApplicationVersion>19</ApplicationVersion>
+		<ApplicationDisplayVersion>1.0.0-rc.8</ApplicationDisplayVersion>
+		<ApplicationVersion>20</ApplicationVersion>
 
 		<!-- To develop, package, and publish an app to the Microsoft Store, see: https://aka.ms/MauiTemplateUnpackaged -->
 		<WindowsPackageType>None</WindowsPackageType>
