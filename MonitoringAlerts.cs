@@ -1,8 +1,7 @@
 namespace PocketAdmin;
 
 public sealed record MonitoringOptions(int PollSeconds = 10, double Cpu = 90, double Ram = 90,
-    double Disk = 85, double Temperature = 80, int OutageSeconds = 60, int DelaySeconds = 30,
-    bool Background = true)
+    double Disk = 85, double Temperature = 80, int OutageSeconds = 60, int DelaySeconds = 30)
 {
     public static readonly MonitoringOptions Default = new();
 }

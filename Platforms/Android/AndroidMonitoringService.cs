@@ -29,7 +29,7 @@ public sealed class AndroidMonitoringService : Service
         return GetManager(Android.App.Application.Context)?.AreNotificationsEnabled() == true;
     }
 
-    internal static async Task<bool> StartAsync(bool requestPermission = true, Func<bool>? stillAllowed = null, bool explicitResume = false)
+    internal static async Task<bool> StartAsync(Func<bool> stillAllowed, bool requestPermission = true)
     {
         if (requestingStart || MonitoringRuntime.BackgroundStarting || MonitoringRuntime.BackgroundRunning) return true;
         requestingStart = true;
@@ -37,12 +37,12 @@ public sealed class AndroidMonitoringService : Service
         try
         {
             var context = Platform.CurrentActivity;
-            if (context is null || !MonitoringRuntime.RunPolicy.CanStart(stillAllowed?.Invoke() != false, AppSecurity.CanInteract, explicitResume))
+            if (context is null || !MonitoringRuntime.RunPolicy.CanStart(stillAllowed(), AppSecurity.CanInteract))
                 return false;
             bool permitted = GetManager(context)?.AreNotificationsEnabled() == true;
             if (!permitted && requestPermission)
                 permitted = await RequestNotificationsAsync();
-            if (generation != startGeneration || !MonitoringRuntime.RunPolicy.CanStart(stillAllowed?.Invoke() != false, AppSecurity.CanInteract, explicitResume))
+            if (generation != startGeneration || !MonitoringRuntime.RunPolicy.CanStart(stillAllowed(), AppSecurity.CanInteract))
                 return false;
             if (!permitted)
             {
@@ -52,7 +52,6 @@ public sealed class AndroidMonitoringService : Service
             using var intent = new Intent(context, typeof(AndroidMonitoringService));
             stopAfterStartup = false;
             requestedStop = null;
-            MonitoringRuntime.RunPolicy.Resume();
             MonitoringRuntime.StartPending();
             if (OperatingSystem.IsAndroidVersionAtLeast(26)) context.StartForegroundService(intent);
             else context.StartService(intent);
@@ -64,12 +63,6 @@ public sealed class AndroidMonitoringService : Service
             return false;
         }
         finally { requestingStart = false; }
-    }
-
-    internal static void Pause()
-    {
-        MonitoringRuntime.RunPolicy.Pause();
-        Stop();
     }
 
     internal static void Stop(string? reason = null)
@@ -89,14 +82,6 @@ public sealed class AndroidMonitoringService : Service
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
     {
-        if (intent?.Action == "pocketadmin.monitoring.stop")
-        {
-            stopReason = "Фоновый мониторинг остановлен из уведомления.";
-            Pause();
-            StopSelf();
-            return StartCommandResult.NotSticky;
-        }
-
         try
         {
             using var notification = CreateStatusNotification();
@@ -135,13 +120,10 @@ public sealed class AndroidMonitoringService : Service
     private Notification CreateStatusNotification()
     {
             EnsureChannels(this);
-            using var stopIntent = new Intent(this, typeof(AndroidMonitoringService)).SetAction("pocketadmin.monitoring.stop");
-            using var stop = PendingIntent.GetService(this, 0, stopIntent, PendingIntentFlags.Immutable);
             using var openIntent = new Intent(this, typeof(MainActivity)).AddFlags(ActivityFlags.SingleTop);
             using var open = PendingIntent.GetActivity(this, 0, openIntent, PendingIntentFlags.Immutable);
             using var builder = Build(this, StatusChannel, UiText.Get("PocketAdmin · мониторинг"), UiText.Get("Опрос подключённых серверов включён"));
-            using var action = new Notification.Action.Builder(null, UiText.Get("Временно остановить"), stop).Build();
-            return builder.SetOngoing(true).SetOnlyAlertOnce(true).SetContentIntent(open).AddAction(action).Build();
+            return builder.SetOngoing(true).SetOnlyAlertOnce(true).SetContentIntent(open).Build();
     }
 
     public override void OnTimeout(int startId, ForegroundService fgsType)

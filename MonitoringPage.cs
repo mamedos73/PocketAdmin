@@ -16,7 +16,6 @@ internal sealed class MonitoringPage : ContentPage
     private readonly Label alerts = TextLabel("");
     private readonly Label status = TextLabel("");
     private readonly List<Entry> fields = [];
-    private Switch? background;
     private readonly MonitoringSection section;
     private long refreshVersion;
 
@@ -62,19 +61,7 @@ internal sealed class MonitoringPage : ContentPage
                 break;
             case MonitoringSection.Background:
                 AddField(body, UiText.Get("Интервал опроса (5–120 с)"), options.PollSeconds);
-                background = new Switch { IsToggled = options.Background };
-                body.Children.Add(new HorizontalStackLayout { Spacing = 10, Children = { TextLabel(UiText.Get("Разрешить опрос в фоне")), background } });
                 body.Children.Add(Button(UiText.Get("Сохранить настройки"), SaveAsync));
-#if ANDROID
-                body.Children.Add(Button(UiText.Get("Запустить фоновый мониторинг"), StartBackgroundAsync));
-                body.Children.Add(Button(UiText.Get("Временно остановить"), () =>
-                {
-                    AndroidMonitoringService.Pause();
-                    status.Text = UiText.Get("Фоновый мониторинг временно остановлен.");
-                    return Task.CompletedTask;
-                }));
-                body.Children.Add(TextLabel(UiText.Get("В фоне опрашиваются профили, для которых включён опрос и уже открыт SSH-сеанс. Запуск действует до остановки сервиса Android или приложения.")));
-#endif
                 break;
         }
         body.Children.Add(status);
@@ -175,16 +162,16 @@ internal sealed class MonitoringPage : ContentPage
         bool InRange(int index, double min, double max) => values[index] >= min && values[index] <= max;
         bool Integer(int index) => values[index] == Math.Truncate(values[index]);
         var options = model.Options;
-        if (background is not null && InRange(0, 5, 120) && Integer(0))
-            dashboard.ChangeMonitoringSettings(options with { PollSeconds = (int)values[0], Background = background.IsToggled });
-        else if (background is null && InRange(0, 5, 100) && InRange(1, 5, 100)
+        if (section == MonitoringSection.Background && InRange(0, 5, 120) && Integer(0))
+            dashboard.ChangeMonitoringSettings(options with { PollSeconds = (int)values[0] });
+        else if (section == MonitoringSection.Notifications && InRange(0, 5, 100) && InRange(1, 5, 100)
             && InRange(2, 5, 100) && InRange(3, 5, 150) && InRange(4, 10, 600) && Integer(4)
             && InRange(5, 0, 600) && Integer(5))
             dashboard.ChangeMonitoringSettings(options with { Cpu = values[0], Ram = values[1], Disk = values[2],
                 Temperature = values[3], OutageSeconds = (int)values[4], DelaySeconds = (int)values[5] });
         else
         {
-            status.Text = UiText.Get(background is null
+            status.Text = UiText.Get(section == MonitoringSection.Notifications
                 ? "Проверьте значения. Пороги загрузки 5–100%, температуры 5–150 °C; интервалы целые."
                 : "Интервал опроса должен быть целым числом от 5 до 120 секунд.");
             return Task.CompletedTask;
@@ -192,16 +179,6 @@ internal sealed class MonitoringPage : ContentPage
         status.Text = UiText.Get("Настройки для сервера сохранены.");
         return Task.CompletedTask;
     }
-
-#if ANDROID
-    private async Task StartBackgroundAsync()
-    {
-        status.Text = !model.Options.Background ? UiText.Get("Сохраните разрешение опроса в фоне для этого профиля.")
-            : !dashboard.Connected ? UiText.Get("Сначала откройте SSH-сеанс на вкладке «Обзор».")
-            : await AndroidMonitoringService.StartAsync(stillAllowed: () => dashboard.WantsBackground && dashboard.Connected, explicitResume: true) ? UiText.Get("Запрошен запуск фонового мониторинга.")
-            : UiText.Get("Android не разрешил запустить мониторинг. Проверьте разрешение уведомлений.");
-    }
-#endif
 
     private static Label Header(string text) => new() { Text = text, TextColor = Colors.White, FontSize = 20, FontAttributes = FontAttributes.Bold };
     private static Label TextLabel(string text) => new() { Text = text, TextColor = Color.FromArgb("#CBD7EA"), VerticalOptions = LayoutOptions.Center };

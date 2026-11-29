@@ -12,10 +12,10 @@ public partial class AppShell : Shell
 
     public AppShell()
     {
+        MonitoringRuntime.RunPolicy.SetEnabled(true);
         InitializeComponent();
         MonitoringRuntime.BackgroundChanged += RefreshBackgroundMonitoring;
         var storage = new ServerProfileService(new MauiProfileStorage());
-        if (storage.StorageError is null) MonitoringRuntime.PreserveLegacyDefaults(storage.Profiles);
         connections = new ConnectionManager<ServerWorkspace>(profile => new ServerWorkspace(profile, storage));
         servers = new ServersViewModel(storage, connections, BindWorkspace, () => foreground);
         SettingsTab.ContentTemplate = new DataTemplate(() => new PreferencesPage(servers, () => current));
@@ -34,7 +34,7 @@ public partial class AppShell : Shell
             return;
         current?.Deactivate();
         current = workspace;
-        if (workspace is not null) workspace.Dashboard.BackgroundPreferenceChanged = StopUnusedBackgroundService;
+        if (workspace is not null) workspace.Dashboard.MonitoringSessionClosed = StopUnusedBackgroundService;
         workspace?.Activate();
         SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard, () => new SecurityPage(servers.Security())));
         SetTab(FilesTab, () => workspace is null ? Placeholder() : new FilesPage(workspace.Files));

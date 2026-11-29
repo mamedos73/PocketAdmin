@@ -36,12 +36,12 @@ Check(RecoverySchedule.IsOverlayAddress("100.64.0.1") && RecoverySchedule.IsOver
     !RecoverySchedule.IsOverlayAddress("100.128.0.1") && !RecoverySchedule.IsOverlayAddress("192.0.2.20"),
     "overlay VPN hint uses only tailnet-shaped addresses");
 var monitoringRun = new BackgroundRunPolicy();
-Check(monitoringRun.CanStart(true, true) && !monitoringRun.CanStart(false, true), "automatic monitoring respects saved profile permission");
-monitoringRun.Pause();
-Check(!monitoringRun.CanStart(true, true) && monitoringRun.CanStart(true, true, true), "pause blocks automatic start until explicit resume");
-Check(!monitoringRun.CanStart(true, false, true) && !monitoringRun.CanStart(false, true, true), "explicit resume respects lock and profile");
-monitoringRun.Resume();
-Check(monitoringRun.CanStart(true, true) && new BackgroundRunPolicy().CanStart(true, true), "new process discards pause");
+Check(monitoringRun.Enabled && !monitoringRun.CanStart(false, true), "switch starts on without service before SSH");
+monitoringRun.SetEnabled(false);
+Check(!monitoringRun.CanStart(true, true) && !monitoringRun.CanStart(true, true), "resume and refresh preserve manual off");
+monitoringRun.SetEnabled(true);
+Check(monitoringRun.CanStart(true, true) && !monitoringRun.CanStart(true, false), "SSH re-enables monitoring but lock prevents service start");
+Check(new BackgroundRunPolicy().Enabled, "new process enables monitoring");
 var options = new SecurityOptions(true, 30, true, false, true);
 Check(options.AllowsTransport(false) && !options.AllowsTransport(true), "background versus locked disconnect policy");
 Check((options with { Disconnect = false }).AllowsTransport(true), "retained background transport when explicitly permitted");

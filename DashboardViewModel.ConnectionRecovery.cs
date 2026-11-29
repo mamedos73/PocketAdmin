@@ -223,7 +223,7 @@ public sealed partial class DashboardViewModel
             token.ThrowIfCancellationRequested();
             serverInfo = restored;
             usedVpn = DefaultVpn == true && RecoverySchedule.IsOverlayAddress(endpoint.Host);
-            _ = StartAllowedBackgroundAsync();
+            _ = OnMonitoringSshAuthorizedAsync();
             ClearRecovery();
             SetConnectionStatus(UiText.Get("Подключено по SSH"));
             AddConnectionLog(UiText.Get("SSH восстановлен автоматически. Терминал нужно открыть заново."));

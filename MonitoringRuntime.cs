@@ -10,18 +10,14 @@ internal static class MonitoringRuntime
     internal static BackgroundRunPolicy RunPolicy { get; } = new();
     internal static bool BackgroundRunning { get; private set; }
     internal static bool BackgroundStarting { get; private set; }
-    internal static string BackgroundStatus => UiText.Get(RunPolicy.Paused
-        ? "Фоновый мониторинг временно остановлен." : backgroundStatus);
+    internal static string BackgroundStatus => UiText.Get(backgroundStatus);
     private static string backgroundStatus = Preferences.Default.Get("monitor-last-stop", "Фоновый мониторинг выключен.");
 
-    internal static void PreserveLegacyDefaults(IEnumerable<ServerProfile> profiles)
+    internal static void SetEnabled(bool enabled)
     {
-        const string migration = "monitor-background-default-v19";
-        if (Preferences.Default.Get(migration, false)) return;
-        foreach (var profile in profiles)
-            if (!Preferences.Default.ContainsKey(Key(profile.Id)))
-                Save(profile.Id, MonitoringOptions.Default with { Background = false });
-        Preferences.Default.Set(migration, true);
+        if (RunPolicy.Enabled == enabled) return;
+        RunPolicy.SetEnabled(enabled);
+        BackgroundChanged?.Invoke();
     }
 
     internal static MonitoringOptions Load(Guid id)

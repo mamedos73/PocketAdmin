@@ -171,7 +171,7 @@ public sealed partial class DashboardViewModel
             ClearRecovery();
             tracking = true;
             WatchNetwork(true);
-            _ = StartAllowedBackgroundAsync(userInitiated: !recovering);
+            _ = OnMonitoringSshAuthorizedAsync(userInitiated: !recovering);
             StartMonitoring();
             RequestRefresh();
         }
@@ -338,7 +338,7 @@ public sealed partial class DashboardViewModel
         tracking = false;
         reconnectAllowed = false;
         WatchNetwork(false);
-        BackgroundPreferenceChanged?.Invoke();
+        MonitoringSessionClosed?.Invoke();
         ClearRecovery();
         serverInfo = null;
         if (monitoringCancellation is { } cancellation)

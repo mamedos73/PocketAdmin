@@ -16,14 +16,21 @@ public sealed partial class DashboardViewModel
     private MonitoringOptions? cachedMonitoringSettings;
     internal MonitoringOptions MonitoringSettings => cachedMonitoringSettings ??= MonitoringRuntime.Load(profile.Id);
 
-    internal bool WantsBackground => tracking && !retired && MonitoringSettings.Background;
-    internal Action? BackgroundPreferenceChanged { get; set; }
+    internal bool WantsBackground => tracking && !retired && MonitoringRuntime.RunPolicy.Enabled;
+    internal Action? MonitoringSessionClosed { get; set; }
 
-    internal async Task StartAllowedBackgroundAsync(bool userInitiated = false, bool explicitResume = false)
+    internal Task OnMonitoringSshAuthorizedAsync(bool userInitiated = false)
+    {
+        if (!tracking || retired || !Connected) return Task.CompletedTask;
+        MonitoringRuntime.SetEnabled(true);
+        return StartAllowedBackgroundAsync(userInitiated);
+    }
+
+    internal async Task StartAllowedBackgroundAsync(bool userInitiated = false)
     {
 #if ANDROID
-        if (WantsBackground && Connected && AppSecurity.CanInteract)
-            await AndroidMonitoringService.StartAsync(requestPermission: userInitiated, stillAllowed: () => WantsBackground && Connected, explicitResume: explicitResume);
+        if (MonitoringRuntime.RunPolicy.CanStart(tracking && !retired && Connected, AppSecurity.CanInteract))
+            await AndroidMonitoringService.StartAsync(requestPermission: userInitiated, stillAllowed: () => WantsBackground && Connected);
 #else
         await Task.CompletedTask;
 #endif
@@ -31,19 +38,14 @@ public sealed partial class DashboardViewModel
 
     internal void ChangeMonitoringSettings(MonitoringOptions options)
     {
-        bool changed = options.Background != MonitoringSettings.Background;
         MonitoringRuntime.Save(profile.Id, options);
         cachedMonitoringSettings = options;
         SetForeground(isForeground);
         RequestRefresh();
-        if (changed)
-        {
-            Notify(nameof(MonitoringSettings));
-            if (!options.Background) BackgroundPreferenceChanged?.Invoke();
-        }
     }
 
-    private bool CanMonitor => AppSecurity.AllowsBackgroundTransport && (isForeground || (MonitoringRuntime.BackgroundRunning && MonitoringSettings.Background));
+    private bool CanMonitor => AppSecurity.AllowsBackgroundTransport &&
+        (isForeground || (MonitoringRuntime.BackgroundRunning && WantsBackground));
 
     private async Task StoreMonitoringAsync(ServerTelemetry? sample, bool connected)
     {

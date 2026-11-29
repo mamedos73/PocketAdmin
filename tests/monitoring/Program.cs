@@ -88,9 +88,8 @@ Check(Evaluate(112).Single().Code == "cpu", "rearm after recovery");
 Check(Evaluate(120, false).Count == 0 && Evaluate(179, false).Count == 0
     && Evaluate(180, false).Single().Code == "ssh-down" && Evaluate(240, false).Count == 0, "SSH outage delay and deduplication");
 Check(Evaluate(241, true).Single().Code == "ssh-up", "SSH recovery");
-Check(options.Background, "background monitoring defaults on for new profiles");
 var migratedOff = System.Text.Json.JsonSerializer.Deserialize<MonitoringOptions>("{\"Background\":false,\"PollSeconds\":25}");
-Check(migratedOff is { Background: false, PollSeconds: 25 }, "saved OFF and polling interval survive deserialization");
+Check(migratedOff is { PollSeconds: 25 }, "legacy option ignored while polling interval survives");
 var confirmed = new AlertService();
 Check(confirmed.ConfirmOutage(now, "offline") is { Code: "ssh-down", Message: "offline" },
     "confirmed loss alerts without waiting for telemetry threshold");

@@ -1,11 +1,9 @@
 ﻿namespace PocketAdmin;
 
-// Пауза живёт только в процессе. Разрешение профиля по-прежнему хранится отдельно.
+// Ручное выключение действует до нового процесса или успешного входа по SSH.
 internal sealed class BackgroundRunPolicy
 {
-    internal bool Paused { get; private set; }
-    internal void Pause() => Paused = true;
-    internal void Resume() => Paused = false;
-    internal bool CanStart(bool allowed, bool interactive, bool explicitResume = false) =>
-        allowed && interactive && (!Paused || explicitResume);
+    internal bool Enabled { get; private set; } = true;
+    internal void SetEnabled(bool enabled) => Enabled = enabled;
+    internal bool CanStart(bool authenticated, bool interactive) => Enabled && authenticated && interactive;
 }
