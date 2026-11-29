@@ -112,12 +112,16 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                 long started = Stopwatch.GetTimestamp();
                 if (refreshSignal.CurrentCount > 0)
                     refreshSignal.Wait(0);
-                if (serverInfo is not null && NetworkUnavailable)
+                if (serverInfo is not null)
                 {
-                    // При смене сети Android может кратковременно не сообщать ни одного маршрута.
-                    await Task.Delay(TimeSpan.FromSeconds(2), token);
-                    if (NetworkUnavailable)
-                        await OnTransportLostAsync(UiText.Get("Android не видит доступной сети."));
+                    if (pendingRouteLoss is { } confirmed)
+                        await OnTransportLostAsync(UiText.Get(confirmed), confirmed);
+                    else if (ConfirmedRouteLoss() is not null)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(1), token);
+                        if (ConfirmedRouteLoss() is { } cause)
+                            await OnTransportLostAsync(UiText.Get(cause), cause);
+                    }
                 }
                 if (serverInfo is null)
                 {
@@ -136,6 +140,8 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                 {
                     var sample = await ssh.ReadTelemetryAsync(token);
                     token.ThrowIfCancellationRequested();
+                    if (pendingRouteLoss is not null) continue;
+                    if (DefaultVpn == true && RecoverySchedule.IsOverlayAddress(endpoint.Host)) usedVpn = true;
                     telemetryTimeouts = 0;
                     ApplyTelemetry(sample);
                     await StoreMonitoringAsync(sample, true);
@@ -152,7 +158,9 @@ public sealed partial class DashboardViewModel : INotifyPropertyChanged
                     previousCpu = null;
                     UpdateCpuChart(null);
                     await StoreMonitoringAsync(null, false);
-                    if (++telemetryTimeouts >= 2)
+                    if (!await ServerReachableAsync(token))
+                        await OnTransportLostAsync(UiText.Get("Порт SSH сервера недоступен."), "Порт SSH сервера недоступен.");
+                    else if (++telemetryTimeouts >= 2)
                         await OnTransportLostAsync(UiText.Get("Два последовательных тайм-аута команды мониторинга SSH."));
                     else
                         SetMonitoringStatus(UiText.Get("Тайм-аут команды мониторинга SSH. Повторим опрос."));

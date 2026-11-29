@@ -4,7 +4,7 @@ namespace PocketAdmin;
 
 public sealed partial class DashboardViewModel
 {
-    private readonly IAlertService alertService = new AlertService();
+    private readonly AlertService alertService = new();
     private bool tracking;
     private ServerTelemetry? lastExtended;
     private long lastExtendedTime;
@@ -16,12 +16,31 @@ public sealed partial class DashboardViewModel
     private MonitoringOptions? cachedMonitoringSettings;
     internal MonitoringOptions MonitoringSettings => cachedMonitoringSettings ??= MonitoringRuntime.Load(profile.Id);
 
+    internal bool WantsBackground => tracking && !retired && MonitoringSettings.Background;
+    internal Action? BackgroundPreferenceChanged { get; set; }
+
+    internal async Task StartAllowedBackgroundAsync(bool userInitiated = false)
+    {
+#if ANDROID
+        if (WantsBackground && Connected && AppSecurity.CanInteract)
+            await AndroidMonitoringService.StartAsync(requestPermission: userInitiated, stillAllowed: () => WantsBackground && Connected);
+#else
+        await Task.CompletedTask;
+#endif
+    }
+
     internal void ChangeMonitoringSettings(MonitoringOptions options)
     {
+        bool changed = options.Background != MonitoringSettings.Background;
         MonitoringRuntime.Save(profile.Id, options);
         cachedMonitoringSettings = options;
         SetForeground(isForeground);
         RequestRefresh();
+        if (changed)
+        {
+            Notify(nameof(MonitoringSettings));
+            if (!options.Background) BackgroundPreferenceChanged?.Invoke();
+        }
     }
 
     private bool CanMonitor => AppSecurity.AllowsBackgroundTransport && (isForeground || (MonitoringRuntime.BackgroundRunning && MonitoringSettings.Background));

@@ -69,7 +69,8 @@ internal sealed class MonitoringPage : ContentPage
                 body.Children.Add(Button(UiText.Get("Запустить фоновый мониторинг"), StartBackgroundAsync));
                 body.Children.Add(Button(UiText.Get("Остановить фоновый мониторинг"), () =>
                 {
-                    AndroidMonitoringService.Stop();
+                    dashboard.ChangeMonitoringSettings(dashboard.MonitoringSettings with { Background = false });
+                    if (background is not null) background.IsToggled = false;
                     status.Text = UiText.Get("Фоновый мониторинг остановлен.");
                     return Task.CompletedTask;
                 }));
@@ -198,7 +199,7 @@ internal sealed class MonitoringPage : ContentPage
     {
         status.Text = !model.Options.Background ? UiText.Get("Сохраните разрешение опроса в фоне для этого профиля.")
             : !dashboard.Connected ? UiText.Get("Сначала откройте SSH-сеанс на вкладке «Обзор».")
-            : await AndroidMonitoringService.StartAsync() ? UiText.Get("Запрошен запуск фонового мониторинга.")
+            : await AndroidMonitoringService.StartAsync(stillAllowed: () => dashboard.WantsBackground && dashboard.Connected) ? UiText.Get("Запрошен запуск фонового мониторинга.")
             : UiText.Get("Android не разрешил запустить мониторинг. Проверьте разрешение уведомлений.");
     }
 #endif

@@ -88,6 +88,18 @@ Check(Evaluate(112).Single().Code == "cpu", "rearm after recovery");
 Check(Evaluate(120, false).Count == 0 && Evaluate(179, false).Count == 0
     && Evaluate(180, false).Single().Code == "ssh-down" && Evaluate(240, false).Count == 0, "SSH outage delay and deduplication");
 Check(Evaluate(241, true).Single().Code == "ssh-up", "SSH recovery");
+Check(options.Background, "background monitoring defaults on for new profiles");
+var migratedOff = System.Text.Json.JsonSerializer.Deserialize<MonitoringOptions>("{\"Background\":false,\"PollSeconds\":25}");
+Check(migratedOff is { Background: false, PollSeconds: 25 }, "saved OFF and polling interval survive deserialization");
+var confirmed = new AlertService();
+Check(confirmed.ConfirmOutage(now, "offline") is { Code: "ssh-down", Message: "offline" },
+    "confirmed loss alerts without waiting for telemetry threshold");
+Check(confirmed.ConfirmOutage(now.AddSeconds(1), "duplicate") is null &&
+    confirmed.Evaluate(now.AddMinutes(2), false, options, new Dictionary<string, double>(), []).Count == 0,
+    "route and telemetry produce only one outage alert");
+Check(confirmed.Evaluate(now.AddMinutes(3), true, options, new Dictionary<string, double>(), []).Single().Code == "ssh-up" &&
+    confirmed.ConfirmOutage(now.AddMinutes(3), "second outage") is not null,
+    "recovery re-arms confirmed outage immediately");
 Check(Evaluate(242, includeService: true).Count == 0 && Evaluate(272, includeService: true).Single().Code == "tailscaled.service",
     "critical service alert");
 alerts.Reset();

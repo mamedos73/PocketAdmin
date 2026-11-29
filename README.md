@@ -1,4 +1,4 @@
-# PocketAdmin 1.0.0-rc.6
+# PocketAdmin 1.0.0-rc.7
 
 Android-приложение для администрирования Linux-серверов через SSH. Поддерживает несколько профилей, терминал, SFTP, просмотр и управление systemd, мониторинг, предупреждения и локальный журнал действий.
 
@@ -8,12 +8,14 @@ Android-приложение для администрирования Linux-с�
 
 ```powershell
 adb devices -l
-Get-FileHash -Algorithm SHA256 .\PocketAdmin-1.0.0-rc.6-android-arm64.apk
-apksigner verify --print-certs .\PocketAdmin-1.0.0-rc.6-android-arm64.apk
-adb install -r .\PocketAdmin-1.0.0-rc.6-android-arm64.apk
+Get-FileHash -Algorithm SHA256 .\PocketAdmin-1.0.0-rc.7-android-arm64.apk
+apksigner verify --print-certs .\PocketAdmin-1.0.0-rc.7-android-arm64.apk
+adb install -r .\PocketAdmin-1.0.0-rc.7-android-arm64.apk
 ```
 
 Обновление установленного экземпляра требует того же идентификатора пакета, допустимой версии сборки и совместимой подписи. Порядок смены подписи описан в [SECURITY.md](SECURITY.md).
+
+Фоновый опрос включён по умолчанию для новых профилей. При обновлении параметры существующих профилей сохраняются. После подключения SSH приложение запрашивает разрешение уведомлений при необходимости, затем запускает одну фоновую службу. Выключение переключателя сохраняется для профиля. Android ограничивает работу фоновой службы после ухода с экрана.
 
 ## Сборка
 

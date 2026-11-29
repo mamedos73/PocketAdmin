@@ -15,12 +15,14 @@ public partial class AppShell : Shell
         InitializeComponent();
         MonitoringRuntime.BackgroundChanged += RefreshBackgroundMonitoring;
         var storage = new ServerProfileService(new MauiProfileStorage());
+        if (storage.StorageError is null) MonitoringRuntime.PreserveLegacyDefaults(storage.Profiles);
+        MonitoringRuntime.ManualStop += DisableBackgroundPolling;
         connections = new ConnectionManager<ServerWorkspace>(profile => new ServerWorkspace(profile, storage));
         servers = new ServersViewModel(storage, connections, BindWorkspace, () => foreground);
         SettingsTab.ContentTemplate = new DataTemplate(() => new PreferencesPage(servers, () => current));
         UiText.Changed += RefreshLanguage;
         AppSecurity.Locked += LockWorkspaces;
-        AppSecurity.Unlocked += RefreshBackgroundMonitoring;
+        AppSecurity.Unlocked += ResumeAllowedMonitoring;
         AppSecurity.DisconnectRequested += CloseAllAsync;
         servers.RestoreSelection();
         if (!initialized)
@@ -33,9 +35,9 @@ public partial class AppShell : Shell
             return;
         current?.Deactivate();
         current = workspace;
+        if (workspace is not null) workspace.Dashboard.BackgroundPreferenceChanged = StopUnusedBackgroundService;
         workspace?.Activate();
-        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard, () => new SecurityPage(servers.Security()),
-            () => connections.SessionIds.Any(id => connections.Find(id)?.Dashboard is { Connected: true } dashboard && dashboard.MonitoringSettings.Background)));
+        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard, () => new SecurityPage(servers.Security())));
         SetTab(FilesTab, () => workspace is null ? Placeholder() : new FilesPage(workspace.Files));
         SetTab(ServicesTab, () => workspace is null ? Placeholder() : new ServicesPage(workspace.Services));
 #if ANDROID
@@ -55,9 +57,7 @@ public partial class AppShell : Shell
         SettingsTab.Title = UiText.Get("Настройки");
         // Терминал и рабочие пространства остаются прежними. Пересобираются только представления.
         var workspace = current;
-        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard,
-            () => new SecurityPage(servers.Security()),
-            () => connections.SessionIds.Any(id => connections.Find(id)?.Dashboard is { Connected: true } dashboard && dashboard.MonitoringSettings.Background)));
+        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard, () => new SecurityPage(servers.Security())));
         SetTab(FilesTab, () => workspace is null ? Placeholder() : new FilesPage(workspace.Files));
         SetTab(ServicesTab, () => workspace is null ? Placeholder() : new ServicesPage(workspace.Services));
 #if ANDROID
@@ -91,6 +91,7 @@ public partial class AppShell : Shell
         foreach (Guid id in connections.SessionIds)
         {
             if (connections.Find(id) is not { } workspace) continue;
+            if (changed && value) _ = workspace.Dashboard.StartAllowedBackgroundAsync();
             workspace.SetForeground(value && !AppSecurity.IsLocked);
             if (changed && workspace.Dashboard.Connected)
                 workspace.Dashboard.RecordSessionClosure(value ? UiText.Get("Android: возврат приложения на экран.") :
@@ -102,6 +103,29 @@ public partial class AppShell : Shell
     {
         foreach (Guid id in connections.SessionIds)
             connections.Find(id)?.Dashboard.WakeNetworkMonitor(routeChanged: true);
+    }
+
+    private void DisableBackgroundPolling()
+    {
+        foreach (Guid id in connections.SessionIds)
+            if (connections.Find(id)?.Dashboard is { WantsBackground: true } dashboard)
+                dashboard.ChangeMonitoringSettings(dashboard.MonitoringSettings with { Background = false });
+    }
+
+    private void StopUnusedBackgroundService()
+    {
+#if ANDROID
+        if (!connections.SessionIds.Any(id => connections.Find(id)?.Dashboard.WantsBackground == true))
+            AndroidMonitoringService.Stop();
+#endif
+    }
+
+    private void ResumeAllowedMonitoring()
+    {
+        SetForeground(foreground);
+        if (foreground)
+            foreach (Guid id in connections.SessionIds)
+                if (connections.Find(id) is { } workspace) _ = workspace.Dashboard.StartAllowedBackgroundAsync();
     }
 
     private void RefreshBackgroundMonitoring() => SetForeground(foreground);
@@ -139,9 +163,10 @@ public partial class AppShell : Shell
         shuttingDown = true;
         UiText.Changed -= RefreshLanguage;
         AppSecurity.Locked -= LockWorkspaces;
-        AppSecurity.Unlocked -= RefreshBackgroundMonitoring;
+        AppSecurity.Unlocked -= ResumeAllowedMonitoring;
         AppSecurity.DisconnectRequested -= CloseAllAsync;
         MonitoringRuntime.BackgroundChanged -= RefreshBackgroundMonitoring;
+        MonitoringRuntime.ManualStop -= DisableBackgroundPolling;
 #if ANDROID
         AndroidMonitoringService.Stop(UiText.Get("Окно PocketAdmin закрыто. Фоновая служба остановлена."));
 #endif

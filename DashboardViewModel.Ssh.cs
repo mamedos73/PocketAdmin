@@ -171,6 +171,7 @@ public sealed partial class DashboardViewModel
             ClearRecovery();
             tracking = true;
             WatchNetwork(true);
+            _ = StartAllowedBackgroundAsync(userInitiated: !recovering);
             StartMonitoring();
             RequestRefresh();
         }
@@ -337,12 +338,16 @@ public sealed partial class DashboardViewModel
         tracking = false;
         reconnectAllowed = false;
         WatchNetwork(false);
+        BackgroundPreferenceChanged?.Invoke();
         ClearRecovery();
         serverInfo = null;
         if (monitoringCancellation is { } cancellation)
             await cancellation.CancelAsync();
         await monitoringTask;
         alertService.Reset();
+#if ANDROID
+        AndroidMonitoringService.ClearConnectionNotices(profile.Id);
+#endif
         await ssh.DisconnectAsync();
         if (wasConnected) await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshDisconnect, AuditOutcome.Success);
         ResetTelemetry(UiText.Get("Подключитесь к серверу, чтобы получить показатели."));

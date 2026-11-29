@@ -7,10 +7,22 @@ internal static class MonitoringRuntime
     internal static MonitoringHistory History { get; } =
         new(Path.Combine(FileSystem.AppDataDirectory, "telemetry.sqlite3"));
     internal static event Action? BackgroundChanged;
+    internal static event Action? ManualStop;
+    internal static void RequestManualStop() => ManualStop?.Invoke();
     internal static bool BackgroundRunning { get; private set; }
     internal static bool BackgroundStarting { get; private set; }
     internal static string BackgroundStatus => UiText.Get(backgroundStatus);
     private static string backgroundStatus = Preferences.Default.Get("monitor-last-stop", "Фоновый мониторинг выключен.");
+
+    internal static void PreserveLegacyDefaults(IEnumerable<ServerProfile> profiles)
+    {
+        const string migration = "monitor-background-default-v19";
+        if (Preferences.Default.Get(migration, false)) return;
+        foreach (var profile in profiles)
+            if (!Preferences.Default.ContainsKey(Key(profile.Id)))
+                Save(profile.Id, MonitoringOptions.Default with { Background = false });
+        Preferences.Default.Set(migration, true);
+    }
 
     internal static MonitoringOptions Load(Guid id)
     {
@@ -48,7 +60,7 @@ internal static class MonitoringRuntime
             string key = "monitor-alert-" + server.ToString("N") + "-" + alert.Code;
             long now = alert.Time.ToUnixTimeSeconds();
             long previous = Preferences.Default.Get(key, 0L);
-            if (MonitoringAlert.IsDuplicate(now, previous)) continue;
+            if (alert.Code is not ("ssh-down" or "ssh-up") && MonitoringAlert.IsDuplicate(now, previous)) continue;
             if (!AndroidMonitoringService.Notify(alert, server)) continue;
             Preferences.Default.Set(key, now);
             if (alert.Code is "ssh-down" or "ssh-up")

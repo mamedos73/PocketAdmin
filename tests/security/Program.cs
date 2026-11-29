@@ -31,6 +31,10 @@ Check(!UiText.Select("invalid") && UiText.Language == "en" && UiText.Select("sys
 
 Check(Enumerable.Range(1, 8).Select(attempt => (int)RecoverySchedule.Delay(attempt).TotalSeconds)
     .SequenceEqual(new[] { 5, 10, 20, 40, 80, 120, 120, 120 }), "recovery backoff grows and is capped");
+Check(RecoverySchedule.IsOverlayAddress("100.64.0.1") && RecoverySchedule.IsOverlayAddress("100.127.255.254") &&
+    RecoverySchedule.IsOverlayAddress("fd7a:115c:a1e0::42") && RecoverySchedule.IsOverlayAddress("fixture.example.ts.net.") &&
+    !RecoverySchedule.IsOverlayAddress("100.128.0.1") && !RecoverySchedule.IsOverlayAddress("192.0.2.20"),
+    "overlay VPN hint uses only tailnet-shaped addresses");
 var options = new SecurityOptions(true, 30, true, false, true);
 Check(options.AllowsTransport(false) && !options.AllowsTransport(true), "background versus locked disconnect policy");
 Check((options with { Disconnect = false }).AllowsTransport(true), "retained background transport when explicitly permitted");

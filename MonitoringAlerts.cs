@@ -2,7 +2,7 @@ namespace PocketAdmin;
 
 public sealed record MonitoringOptions(int PollSeconds = 10, double Cpu = 90, double Ram = 90,
     double Disk = 85, double Temperature = 80, int OutageSeconds = 60, int DelaySeconds = 30,
-    bool Background = false)
+    bool Background = true)
 {
     public static readonly MonitoringOptions Default = new();
 }
@@ -95,6 +95,14 @@ public sealed class AlertService : IAlertService
                 alerts.Add(new(now, key, label));
             }
         }
+    }
+
+    internal MonitoringAlert? ConfirmOutage(DateTimeOffset now, string message)
+    {
+        if (outage) return null;
+        disconnectedAt ??= now;
+        outage = true;
+        return new(now, "ssh-down", message);
     }
 
     public void Reset()

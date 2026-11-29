@@ -13,6 +13,8 @@ public sealed class AndroidMonitoringService : Service
     private const int StatusNotificationId = 8070;
     private string? stopReason;
     private static bool stopAfterStartup;
+    private static bool requestingStart;
+    private static int startGeneration;
     private static AndroidMonitoringService? runningService;
     private static string? requestedStop;
     private const string TraceTag = "PocketAdminDiag";
@@ -27,35 +29,45 @@ public sealed class AndroidMonitoringService : Service
         return GetManager(Android.App.Application.Context)?.AreNotificationsEnabled() == true;
     }
 
-    internal static async Task<bool> StartAsync()
+    internal static async Task<bool> StartAsync(bool requestPermission = true, Func<bool>? stillAllowed = null)
     {
-        if (MonitoringRuntime.BackgroundStarting || MonitoringRuntime.BackgroundRunning) return true;
-        if (!await RequestNotificationsAsync() || !AppSecurity.CanInteract)
-            return false;
+        if (requestingStart || MonitoringRuntime.BackgroundStarting || MonitoringRuntime.BackgroundRunning) return true;
+        requestingStart = true;
+        int generation = startGeneration;
         try
         {
             var context = Platform.CurrentActivity;
-            if (context is null)
+            if (context is null || !AppSecurity.CanInteract || stillAllowed?.Invoke() == false)
                 return false;
+            bool permitted = GetManager(context)?.AreNotificationsEnabled() == true;
+            if (!permitted && requestPermission)
+                permitted = await RequestNotificationsAsync();
+            if (generation != startGeneration || !AppSecurity.CanInteract || stillAllowed?.Invoke() == false)
+                return false;
+            if (!permitted)
+            {
+                MonitoringRuntime.SetBackground(false, "Android не разрешил запуск или показ уведомления.");
+                return false;
+            }
             using var intent = new Intent(context, typeof(AndroidMonitoringService));
             stopAfterStartup = false;
             requestedStop = null;
             MonitoringRuntime.StartPending();
-            if (OperatingSystem.IsAndroidVersionAtLeast(26))
-                context.StartForegroundService(intent);
-            else
-                context.StartService(intent);
+            if (OperatingSystem.IsAndroidVersionAtLeast(26)) context.StartForegroundService(intent);
+            else context.StartService(intent);
             return true;
         }
-        catch (Java.Lang.RuntimeException)
+        catch (Exception)
         {
             MonitoringRuntime.SetBackground(false, "Android отклонил запрос запуска фоновой службы.");
             return false;
         }
+        finally { requestingStart = false; }
     }
 
     internal static void Stop(string? reason = null)
     {
+        startGeneration++;
         requestedStop = reason;
         if (MonitoringRuntime.BackgroundStarting && !MonitoringRuntime.BackgroundRunning)
         {
@@ -73,6 +85,7 @@ public sealed class AndroidMonitoringService : Service
         if (intent?.Action == "pocketadmin.monitoring.stop")
         {
             stopReason = "Фоновый мониторинг остановлен из уведомления.";
+            MonitoringRuntime.RequestManualStop();
             StopSelf();
             return StartCommandResult.NotSticky;
         }
@@ -140,6 +153,13 @@ public sealed class AndroidMonitoringService : Service
         base.OnDestroy();
     }
 
+    internal static void ClearConnectionNotices(Guid server)
+    {
+        var manager = GetManager(Android.App.Application.Context);
+        foreach (var code in new[] { "ssh-down", "ssh-up", "ssh-auth" })
+            manager?.Cancel(server.ToString("N") + code, 8071);
+    }
+
     internal static void ClearRecoveryNotice(Guid server) =>
         GetManager(Android.App.Application.Context)?.Cancel(server.ToString("N") + "ssh-auth", 8071);
 
@@ -160,6 +180,8 @@ public sealed class AndroidMonitoringService : Service
             if (alert.Code is "ssh-down" or "ssh-up")
                 manager.Cancel(tag + (alert.Code == "ssh-down" ? "ssh-up" : "ssh-down"), 8071);
             manager.Notify(tag + alert.Code, 8071, notification);
+            if (alert.Code is "ssh-down" or "ssh-up" or "ssh-auth")
+                Android.Util.Log.Info(TraceTag, "notice.posted:" + alert.Code);
             return true;
         }
         catch (Java.Lang.RuntimeException) { return false; }

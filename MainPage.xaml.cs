@@ -3,14 +3,12 @@ namespace PocketAdmin;
 public partial class MainPage : ContentPage
 {
     private readonly Func<Page> securityPage;
-    private readonly Func<bool> otherBackgroundSessions;
     private bool updatingBackground;
     private DashboardViewModel Model => (DashboardViewModel)BindingContext;
 
-    internal MainPage(DashboardViewModel viewModel, Func<Page> securityPage, Func<bool> otherBackgroundSessions)
+    internal MainPage(DashboardViewModel viewModel, Func<Page> securityPage)
     {
         this.securityPage = securityPage;
-        this.otherBackgroundSessions = otherBackgroundSessions;
         updatingBackground = true;
         InitializeComponent();
         // Страница получает данные и команды через привязки к модели представления.
@@ -46,18 +44,19 @@ public partial class MainPage : ContentPage
 
     private void OnDashboardChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(DashboardViewModel.ConnectionStatus)) UpdateBackground();
+        if (args.PropertyName is nameof(DashboardViewModel.ConnectionStatus) or nameof(DashboardViewModel.MonitoringSettings)) UpdateBackground();
     }
 
     private void UpdateBackground()
     {
         updatingBackground = true;
         bool enabled = Model.MonitoringSettings.Background;
-        BackgroundToggle.IsToggled = enabled && (MonitoringRuntime.BackgroundRunning || MonitoringRuntime.BackgroundStarting);
-        BackgroundToggle.IsEnabled = !MonitoringRuntime.BackgroundStarting && (Model.Connected || BackgroundToggle.IsToggled);
+        BackgroundToggle.IsToggled = enabled;
+        BackgroundToggle.IsEnabled = true;
         BackgroundStatus.Text = enabled && MonitoringRuntime.BackgroundRunning
             ? UiText.Get("Работает · уведомление Android активно")
-            : Model.Connected ? MonitoringRuntime.BackgroundStatus : UiText.Get("Подключите SSH, чтобы включить фоновый опрос.");
+            : !enabled ? UiText.Get("Фоновый мониторинг выключен.")
+            : Model.Connected ? MonitoringRuntime.BackgroundStatus : UiText.Get("Фоновый мониторинг запустится после подключения SSH.");
         updatingBackground = false;
     }
 
@@ -68,19 +67,8 @@ public partial class MainPage : ContentPage
         BackgroundToggle.IsEnabled = false;
         try
         {
-            if (args.Value)
-                Model.ChangeMonitoringSettings(Model.MonitoringSettings with { Background = true });
-            if (args.Value && !MonitoringRuntime.BackgroundRunning &&
-                !await AndroidMonitoringService.StartAsync())
-            {
-                Model.ChangeMonitoringSettings(Model.MonitoringSettings with { Background = false });
-                MonitoringRuntime.SetBackground(false, UiText.Get("Android не разрешил запуск или показ уведомления."));
-                return;
-            }
-            if (!args.Value)
-                Model.ChangeMonitoringSettings(Model.MonitoringSettings with { Background = false });
-            if (!args.Value && !otherBackgroundSessions())
-                AndroidMonitoringService.Stop();
+            Model.ChangeMonitoringSettings(Model.MonitoringSettings with { Background = args.Value });
+            if (args.Value) await Model.StartAllowedBackgroundAsync(userInitiated: true);
         }
         catch (Exception)
         {

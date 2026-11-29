@@ -13,6 +13,55 @@ public sealed partial class DashboardViewModel
     private RecoveryStage recoveryStage;
     private bool authenticationNotice;
     private bool watchingNetwork;
+    private bool usedVpn;
+    private bool checkingRoute;
+    private string? pendingRouteLoss;
+
+    private static bool? DefaultVpn
+    {
+        get
+        {
+#if ANDROID
+            return (Platform.CurrentActivity as MainActivity)?.HasDefaultVpn;
+#else
+            return null;
+#endif
+        }
+    }
+
+    private string? ConfirmedRouteLoss()
+    {
+        if (NetworkUnavailable) return "Нет доступной сети Android.";
+        return usedVpn && DefaultVpn == false ? "VPN-маршрут к серверу потерян." : null;
+    }
+
+    private async Task CheckRouteAsync(CancellationToken token)
+    {
+        checkingRoute = true;
+        try
+        {
+            // Даём Android завершить смену маршрута. Ожидание SSH не задерживает локальное уведомление.
+            await Task.Delay(TimeSpan.FromSeconds(1), token);
+            if (!CanMonitor || !tracking || retired || serverInfo is null) return;
+            if (DefaultVpn == true && RecoverySchedule.IsOverlayAddress(endpoint.Host)) usedVpn = true;
+            if (ConfirmedRouteLoss() is { } cause && pendingRouteLoss is null)
+            {
+                pendingRouteLoss = cause;
+                WakeNetworkMonitor();
+                await PostOutageAsync(cause);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally { checkingRoute = false; }
+    }
+
+    private async Task PostOutageAsync(string cause)
+    {
+        if (alertService.ConfirmOutage(DateTimeOffset.UtcNow, UiText.Get(cause)) is not { } alert) return;
+        MonitoringRuntime.Notify([alert], profile.Id);
+        try { await MonitoringRuntime.History.RecordAsync(profile.Id, alert.Time, new Dictionary<string, double>(), [alert]); }
+        catch (Exception error) when (error is IOException or Microsoft.Data.Sqlite.SqliteException) { historyUnavailable = true; }
+    }
     private static bool NetworkUnavailable
     {
         get
@@ -31,6 +80,9 @@ public sealed partial class DashboardViewModel
 
     internal void WakeNetworkMonitor(bool routeChanged = false)
     {
+        if (routeChanged && !checkingRoute && tracking && serverInfo is not null && CanMonitor
+            && monitoringCancellation is { IsCancellationRequested: false } monitor && ConfirmedRouteLoss() is not null)
+            _ = CheckRouteAsync(monitor.Token);
         if (routeChanged && IsRecovering && reconnectAttempt > 1) reconnectAttempt = 1;
         if (tracking && refreshSignal.CurrentCount == 0) refreshSignal.Release();
     }
@@ -42,13 +94,24 @@ public sealed partial class DashboardViewModel
     {
         if (watchingNetwork == enable) return;
         watchingNetwork = enable;
-        if (enable) Connectivity.Current.ConnectivityChanged += NetworkChanged;
+        if (enable)
+        {
+            usedVpn = DefaultVpn == true && RecoverySchedule.IsOverlayAddress(endpoint.Host);
+            Connectivity.Current.ConnectivityChanged += NetworkChanged;
+        }
         else Connectivity.Current.ConnectivityChanged -= NetworkChanged;
     }
 
     private void SetRecoveryStage(RecoveryStage stage)
     {
         if (stage == recoveryStage) return;
+#if ANDROID
+        if (recoveryStage == RecoveryStage.AuthenticationRequired && stage is RecoveryStage.NetworkUnavailable or RecoveryStage.WaitingForServer)
+        {
+            AndroidMonitoringService.ClearRecoveryNotice(profile.Id);
+            authenticationNotice = false;
+        }
+#endif
         recoveryStage = stage;
         if (stage != RecoveryStage.None)
         {
@@ -69,6 +132,7 @@ public sealed partial class DashboardViewModel
 
     private void ClearRecovery()
     {
+        pendingRouteLoss = null;
         reconnectAttempt = 0;
         lastReconnectAttempt = 0;
         authenticationNotice = false;
@@ -78,8 +142,9 @@ public sealed partial class DashboardViewModel
 #endif
     }
 
-    private async Task OnTransportLostAsync(string reason)
+    private async Task OnTransportLostAsync(string reason, string? alertCause = null)
     {
+        pendingRouteLoss = null;
         serverInfo = null;
         telemetryTimeouts = 0;
         AddConnectionLog(reason);
@@ -89,6 +154,7 @@ public sealed partial class DashboardViewModel
         ResetTelemetry(UiText.Get("Попробуем восстановить SSH."));
         RefreshSession();
         SetRecoveryStage(NetworkUnavailable ? RecoveryStage.NetworkUnavailable : RecoveryStage.WaitingForServer);
+        await PostOutageAsync(alertCause ?? ConfirmedRouteLoss() ?? "SSH недоступен");
         if (SuspendFileTransport is { } suspend) await suspend();
         await ssh.DisconnectAsync();
         await AuditRuntime.RecordAsync(profile.Id, AuditAction.SshDisconnect, AuditOutcome.Failed);
@@ -156,6 +222,8 @@ public sealed partial class DashboardViewModel
             var restored = await transport.ReconnectAsync(endpoint, key, new Progress<string>(AddConnectionLog), token);
             token.ThrowIfCancellationRequested();
             serverInfo = restored;
+            usedVpn = DefaultVpn == true && RecoverySchedule.IsOverlayAddress(endpoint.Host);
+            _ = StartAllowedBackgroundAsync();
             ClearRecovery();
             SetConnectionStatus(UiText.Get("Подключено по SSH"));
             AddConnectionLog(UiText.Get("SSH восстановлен автоматически. Терминал нужно открыть заново."));

@@ -14,6 +14,18 @@ public class MainActivity : MauiAppCompatActivity
     private RouteCallback? routeCallback;
     private RouteCallback? underlayCallback;
 
+    internal bool? HasDefaultVpn
+    {
+        get
+        {
+            if (connectivity is not { } manager) return null;
+            using var active = manager.ActiveNetwork;
+            if (active is null) return false;
+            using var capabilities = manager.GetNetworkCapabilities(active);
+            return capabilities?.HasTransport(Android.Net.TransportType.Vpn);
+        }
+    }
+
     internal bool? NetworkAvailability
     {
         get
