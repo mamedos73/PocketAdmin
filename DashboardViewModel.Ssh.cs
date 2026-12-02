@@ -481,7 +481,7 @@ public sealed partial class DashboardViewModel
 
     private void AddConnectionLog(string message)
     {
-        string line = $"{DateTime.Now:HH:mm:ss}  {message}";
+        string line = FormattableString.Invariant($"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}  {message}");
         connectionLog = connectionLog.Length == 0 ? line : connectionLog + Environment.NewLine + line;
         Notify(nameof(ConnectionLog));
         Notify(nameof(HasConnectionLog));
