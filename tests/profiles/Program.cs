@@ -32,6 +32,27 @@ Check(await profiles.ReadKeyAsync(ipv6.Id) == "ISOLATED-KEY-SENTINEL" &&
     !storage.Secrets.ContainsKey(ServerProfileService.LegacyKey), "removal touches only the selected key");
 Console.WriteLine("Migration, trust changes, key namespaces and JSON checks passed.");
 
+await DockerChecks.RunAsync();
+var draft = ipv6 with { Id = Guid.NewGuid(), Name = "Draft" };
+int keyCount = storage.Secrets.Count;
+await Denied(() => profiles.SaveWithKeyAsync(draft with { Port = 0 }, "DRAFT-SENTINEL", () => { }));
+Check(storage.Secrets.Count == keyCount && profiles.Profiles.All(p => p.Id != draft.Id), "invalid draft leaves no key");
+int authorization = 0;
+try
+{
+    await profiles.SaveWithKeyAsync(draft, "DRAFT-SENTINEL", () =>
+    {
+        if (++authorization == 2) throw new OperationCanceledException();
+    });
+    throw new Exception("Expected cancellation");
+}
+catch (OperationCanceledException) { }
+Check(storage.Secrets.Count == keyCount && profiles.Profiles.All(p => p.Id != draft.Id), "cancelled save rolls back key");
+var created = await profiles.SaveWithKeyAsync(draft, "DRAFT-SENTINEL", () => { });
+Check(await profiles.ReadKeyAsync(created.Id) == "DRAFT-SENTINEL" && !created.FingerprintTrusted &&
+    !profiles.Export().Contains("DRAFT-SENTINEL"), "profile and key saved with independent trust");
+Console.WriteLine("Profile draft validation, cancellation rollback and secure key isolation passed.");
+
 if (args.Length == 0)
     return;
 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(65));
@@ -46,6 +67,10 @@ var a = registry.Activate(profileA);
 var b = registry.Open(profileB);
 try
 {
+    using (var stream = new MemoryStream(keyA))
+    using (var importedKey = await PrivateKeyImport.ReadAsync(stream, null))
+        Check(importedKey.Fingerprint == "Ed25519 · " + profileA.Fingerprint &&
+            importedKey.Encode() == Convert.ToBase64String(keyA), "private key import fingerprint");
     await ServerProbe.TcpAsync(profileA);
     Check(await ServerProbe.FingerprintAsync(profileA) == profileA.Fingerprint, "fingerprint probe");
     await Denied(() => new SshService().ConnectAsync(profileA.Endpoint with { Fingerprint = profileB.Fingerprint }, keyA, null, new Progress<string>()));
@@ -67,6 +92,11 @@ try
     var transfer = a.Sftp.UploadAsync(aPath, paused, 10, null, progress, token);
     await paused.Reached.Task.WaitAsync(token);
     Check(registry.Activate(profileB) == b && registry.Find(profileA.Id) == a, "switch preserves original context");
+    var dockerA = new DockerService(a.Ssh.OpenCommandSession);
+    var dockerB = new DockerService(b.Ssh.OpenCommandSession);
+    var docker = await Task.WhenAll(dockerA.ReadAsync(token), dockerB.ReadAsync(token));
+    Check(docker[0].Containers.Single().Name == "alpha-container" &&
+        docker[1].Containers.Single().Name == "beta-container", "Docker results stay on their authenticated server");
     using var bData = new MemoryStream(Encoding.ASCII.GetBytes("beta-data"));
     await b.Sftp.UploadAsync(bPath, bData, 9, null, progress, token);
     paused.Continue.TrySetResult();

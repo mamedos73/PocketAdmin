@@ -36,7 +36,7 @@ public partial class AppShell : Shell
         current = workspace;
         if (workspace is not null) workspace.Dashboard.MonitoringSessionClosed = StopUnusedBackgroundService;
         workspace?.Activate();
-        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard, () => new SecurityPage(servers.Security())));
+        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard, workspace.Docker, () => new SecurityPage(servers.Security())));
         SetTab(FilesTab, () => workspace is null ? Placeholder() : new FilesPage(workspace.Files));
         SetTab(ServicesTab, () => workspace is null ? Placeholder() : new ServicesPage(workspace.Services));
 #if ANDROID
@@ -56,7 +56,7 @@ public partial class AppShell : Shell
         SettingsTab.Title = UiText.Get("Настройки");
         // Терминал и рабочие пространства остаются прежними. Пересобираются только представления.
         var workspace = current;
-        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard, () => new SecurityPage(servers.Security())));
+        SetTab(OverviewTab, () => workspace is null ? Placeholder() : new MainPage(workspace.Dashboard, workspace.Docker, () => new SecurityPage(servers.Security())));
         SetTab(FilesTab, () => workspace is null ? Placeholder() : new FilesPage(workspace.Files));
         SetTab(ServicesTab, () => workspace is null ? Placeholder() : new ServicesPage(workspace.Services));
 #if ANDROID

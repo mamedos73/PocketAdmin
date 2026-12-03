@@ -26,6 +26,7 @@
                     <Button Text="{local:Ui Key='Соединения при блокировке'}" Clicked="OpenConnectionPolicy" />
                 </VerticalStackLayout>
             </Border>
+            <Button Text="Docker" Clicked="OpenDocker" />
             <Button Text="{local:Ui Key='История и экспорт данных'}" Clicked="OpenMonitoring" />
 
             <Border Style="{StaticResource DashboardCard}" Padding="16">

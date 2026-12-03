@@ -3,12 +3,14 @@ namespace PocketAdmin;
 public partial class MainPage : ContentPage
 {
     private readonly Func<Page> securityPage;
+    private readonly DockerViewModel docker;
     private bool updatingBackground;
     private DashboardViewModel Model => (DashboardViewModel)BindingContext;
 
-    internal MainPage(DashboardViewModel viewModel, Func<Page> securityPage)
+    internal MainPage(DashboardViewModel viewModel, DockerViewModel docker, Func<Page> securityPage)
     {
         this.securityPage = securityPage;
+        this.docker = docker;
         updatingBackground = true;
         InitializeComponent();
         // Страница получает данные и команды через привязки к модели представления.
@@ -88,6 +90,12 @@ public partial class MainPage : ContentPage
     {
         if (AppSecurity.CanInteract && Navigation.ModalStack.Count == 0)
             await Navigation.PushModalAsync(securityPage());
+    }
+
+    private async void OpenDocker(object? sender, EventArgs args)
+    {
+        if (docker.Available && AppSecurity.CanInteract && Navigation.ModalStack.Count == 0)
+            await Navigation.PushModalAsync(new DockerPage(docker));
     }
 
     private async void OpenMonitoring(object? sender, EventArgs args)

@@ -52,20 +52,43 @@ internal sealed class ServersViewModel(ServerProfileService storage, ConnectionM
         return Task.CompletedTask;
     });
 
-    internal Task<bool> SaveAsync(ServerProfile draft) => RunAsync(async () =>
+    internal Task<bool> SaveAsync(ServerProfile draft) => SaveAsync(draft, null);
+
+    internal Task<(bool Present, string Fingerprint)> KeyInfoAsync(Guid id) =>
+        storage.Profiles.Any(profile => profile.Id == id) ? ReadKeyInfoAsync(id) : Task.FromResult((false, ""));
+
+    private async Task<(bool, string)> ReadKeyInfoAsync(Guid id) =>
+        (await storage.ReadKeyAsync(id) is { Length: > 0 }, Preferences.Default.Get("public-key-" + id.ToString("N"), ""));
+
+    internal async Task<bool> SaveAsync(ServerProfile draft, PrivateKeyImport? key)
     {
-        var previous = storage.Profiles.FirstOrDefault(item => item.Id == draft.Id);
-        bool restart = previous is not null && connections.Find(draft.Id) is not null;
-        bool active = connections.ActiveId == draft.Id;
-        AppSecurity.Demand();
-        var saved = storage.Save(draft);
-        await AuditRuntime.RecordAsync(saved.Id, AuditAction.ProfileSave, AuditOutcome.Success);
-        if (restart)
-            await CloseCoreAsync(saved.Id);
-        if (active || connections.ActiveId is null && storage.ActiveId == saved.Id)
-            Activate(saved);
-        Report(UiText.Format("Профиль «{0}» сохранён.", saved.Name));
-    });
+        bool completed = false;
+        bool success = await RunAsync(async () =>
+        {
+            var previous = storage.Profiles.FirstOrDefault(item => item.Id == draft.Id);
+            bool restart = previous is not null && connections.Find(draft.Id) is not null;
+            bool active = connections.ActiveId == draft.Id;
+            AppSecurity.Demand();
+            if (key is not null && !await AuditRuntime.AuthorizeAsync(draft.Id, AuditAction.KeyReplace,
+                UiText.Get("Подтвердите сохранение ключа SSH")))
+                return;
+            AppSecurity.Demand();
+            var saved = key is null ? storage.Save(draft) : await storage.SaveWithKeyAsync(draft, key.Encode(), AppSecurity.Demand);
+            if (key is not null)
+            {
+                Preferences.Default.Set("public-key-" + saved.Id.ToString("N"), key.Fingerprint);
+                await AuditRuntime.RecordAsync(saved.Id, AuditAction.KeyReplace, AuditOutcome.Success);
+            }
+            await AuditRuntime.RecordAsync(saved.Id, AuditAction.ProfileSave, AuditOutcome.Success);
+            if (restart)
+                await CloseCoreAsync(saved.Id);
+            if (active || connections.ActiveId is null && storage.ActiveId == saved.Id)
+                Activate(saved);
+            Report(UiText.Format("Профиль «{0}» сохранён.", saved.Name));
+            completed = true;
+        });
+        return success && completed;
+    }
 
     internal Task DuplicateAsync(ServerProfile source) => SaveAsync(source with
     {

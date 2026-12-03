@@ -53,8 +53,50 @@ public static class UiText
         return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
     }
 
+    internal static string DockerStatus(string status)
+    {
+        if (Language != "ru") return status;
+        return System.Text.RegularExpressions.Regex.Replace(status,
+            @"\b(?:Up|Exited|Created|Restarting|Dead|About a second|About a minute|About an hour|seconds?|minutes?|hours?|days?|weeks?|months?|years?|ago|Less than a second)\b",
+            match => match.Value switch
+            {
+                "Up" => "Работает", "Exited" => "Завершён", "Created" => "Создан",
+                "Restarting" => "Перезапускается", "Dead" => "Аварийно завершён",
+                "About a second" => "около секунды", "About a minute" => "около минуты",
+                "About an hour" => "около часа", "Less than a second" => "меньше секунды",
+                "second" or "seconds" => "с", "minute" or "minutes" => "мин",
+                "hour" or "hours" => "ч", "day" or "days" => "дн", "week" or "weeks" => "нед",
+                "month" or "months" => "мес", "year" or "years" => "г", "ago" => "назад",
+                _ => match.Value
+            });
+    }
+
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
+        ["Docker не установлен."] = "Docker is not installed.",
+        ["Нет прав доступа к Docker Engine."] = "Permission to access Docker Engine is denied.",
+        ["Docker Engine недоступен."] = "Docker Engine is unavailable.",
+        ["Не удалось прочитать данные Docker."] = "Could not read Docker data.",
+        ["Подключитесь к серверу по SSH."] = "Connect to the server over SSH.",
+        ["Docker не ответил вовремя."] = "Docker did not respond in time.",
+        ["Всего: {0} · Работают: {1} · Остановлены: {2} · Другие: {3}"] = "Total: {0} · Running: {1} · Stopped: {2} · Other: {3}",
+        ["Порты: {0}"] = "Ports: {0}",
+        ["Остановлен"] = "Stopped",
+        ["Создан"] = "Created",
+        ["Перезапускается"] = "Restarting",
+        ["Приостановлен"] = "Paused",
+        ["Ошибка"] = "Error",
+        ["Контейнер аварийно завершён"] = "Dead",
+        ["Другое состояние"] = "Other",
+        ["Проверка здоровья пройдена"] = "Healthy",
+        ["Проверка здоровья не пройдена"] = "Unhealthy",
+        ["Идёт проверка здоровья"] = "Health check starting",
+        ["Импортировать приватный ключ"] = "Import private key",
+        ["Ключ выбран для сохранения."] = "Key selected for saving.",
+        ["Не удалось прочитать файл приватного ключа."] = "Could not read the private key file.",
+        ["Приватный ключ импортирован."] = "Private key imported.",
+        ["Приватный ключ не импортирован."] = "No private key imported.",
+        ["Не удалось проверить наличие ключа."] = "Could not check whether a key is stored.",
         ["Обзор"] = "Overview",
         ["Терминал"] = "Terminal",
         ["Файлы"] = "Files",

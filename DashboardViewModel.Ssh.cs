@@ -19,7 +19,7 @@ public sealed partial class DashboardViewModel
     internal bool Connected => ssh.IsConnected;
     private string connectionStatus = UiText.Get("Отключено");
     private string settingsStatus = "";
-    private string connectionLog = "";
+    private readonly List<ConnectionLogEntry> connectionLog = [];
     private string passphrase = "";
     private string importPassphrase = "";
     private ServerInfo? serverInfo;
@@ -45,13 +45,11 @@ public sealed partial class DashboardViewModel
 
     private void SaveKeyMetadata(Renci.SshNet.PrivateKeyFile key)
     {
-        var algorithm = key.HostKeyAlgorithms.First(item => item.Name == "ssh-ed25519");
-        string digest = Convert.ToBase64String(SHA256.HashData(algorithm.Data)).TrimEnd('=');
-        Preferences.Default.Set(KeyMetadataName, "Ed25519 · SHA256:" + digest);
+        Preferences.Default.Set(KeyMetadataName, PrivateKeyImport.PublicFingerprint(key));
         Notify(nameof(KeyDetails));
     }
-    public string ConnectionLog => connectionLog;
-    public bool HasConnectionLog => connectionLog.Length > 0;
+    public string ConnectionLog => string.Join(Environment.NewLine, connectionLog.Select(entry => entry.Display));
+    public bool HasConnectionLog => connectionLog.Count > 0;
     public bool IsConnecting => isConnecting;
 
     public string Passphrase
@@ -114,7 +112,7 @@ public sealed partial class DashboardViewModel
             if (monitoringCancellation is { } pendingMonitor) await pendingMonitor.CancelAsync();
             await monitoringTask;
         }
-        if (!recovering) connectionLog = "";
+        if (!recovering) connectionLog.Clear();
         SetConnectionStatus(UiText.Get("Подключение…"));
         isConnecting = true;
         Notify(nameof(IsConnecting));
@@ -274,37 +272,21 @@ public sealed partial class DashboardViewModel
         if (input is null)
             return;
 
-        byte[] buffer = new byte[MaximumKeySize + 1];
-        byte[]? key = null;
-        try
-        {
-            int size = await input.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false);
-            if (size == 0 || size > MaximumKeySize)
-                throw new SshUserException(UiText.Get("Выберите непустой файл SSH-ключа размером до 64 КБ."));
+        using var key = await PrivateKeyImport.ReadAsync(input, secret);
+        if (!await AuditRuntime.AuthorizeAsync(profile.Id, AuditAction.KeyReplace, UiText.Get("Подтвердите сохранение ключа SSH")))
+            return;
 
-            key = buffer[..size];
-            using var parsed = await Task.Run(() => SshService.ReadKey(key, secret));
-
-            if (!await AuditRuntime.AuthorizeAsync(profile.Id, AuditAction.KeyReplace, UiText.Get("Подтвердите сохранение ключа SSH")))
-                return;
-            // Храним исходный файл ключа в SecureStorage, включая его шифрование, если оно было.
-            await DisconnectAsync();
-            if (CloseFileSession is not null) await CloseFileSession();
-            AppSecurity.Demand();
-            await AuditRuntime.TrackAsync(profile.Id, AuditAction.KeyReplace,
-                () => profiles.WriteKeyAsync(profile.Id, Convert.ToBase64String(key)));
-            SaveKeyMetadata(parsed);
-            SetSettingsStatus(UiText.Get("Приватный ключ Ed25519 сохранён."));
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(buffer);
-            if (key is not null)
-                CryptographicOperations.ZeroMemory(key);
-        }
+        await DisconnectAsync();
+        if (CloseFileSession is not null) await CloseFileSession();
+        AppSecurity.Demand();
+        await AuditRuntime.TrackAsync(profile.Id, AuditAction.KeyReplace,
+            () => profiles.WriteKeyAsync(profile.Id, key.Encode()));
+        Preferences.Default.Set(KeyMetadataName, key.Fingerprint);
+        Notify(nameof(KeyDetails));
+        SetSettingsStatus(UiText.Get("Приватный ключ Ed25519 сохранён."));
     }
 
-    private static async Task<Stream?> OpenPrivateKeyAsync()
+    internal static async Task<Stream?> OpenPrivateKeyAsync()
     {
 #if ANDROID
         var activity = Platform.CurrentActivity as MainActivity
@@ -481,8 +463,7 @@ public sealed partial class DashboardViewModel
 
     private void AddConnectionLog(string message)
     {
-        string line = FormattableString.Invariant($"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}  {message}");
-        connectionLog = connectionLog.Length == 0 ? line : connectionLog + Environment.NewLine + line;
+        connectionLog.Add(new ConnectionLogEntry(DateTimeOffset.Now, message));
         Notify(nameof(ConnectionLog));
         Notify(nameof(HasConnectionLog));
     }

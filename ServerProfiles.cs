@@ -120,6 +120,28 @@ internal sealed class ServerProfileService : IServerProfileService
         return checkedProfile;
     }
 
+    internal async Task<ServerProfile> SaveWithKeyAsync(ServerProfile draft, string encodedKey, Action authorize)
+    {
+        var checkedProfile = Validate(draft);
+        string name = KeyName(checkedProfile.Id);
+        string? previous = await storage.ReadSecretAsync(name);
+        authorize();
+        try
+        {
+            await storage.WriteSecretAsync(name, encodedKey);
+            authorize();
+            return Save(checkedProfile);
+        }
+        catch
+        {
+            if (previous is null)
+                storage.RemoveSecret(name);
+            else
+                await storage.WriteSecretAsync(name, previous);
+            throw;
+        }
+    }
+
     internal ServerProfile Trust(Guid id, string host, int port, string fingerprint)
     {
         var profile = Require(id);

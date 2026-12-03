@@ -5,6 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
-    <Compile Include="../../ServerProfiles.cs;../../ConnectionManager.cs;../../ServerProbe.cs;../../ISshService.cs;../../SshService.cs;../../UiText.cs;../../UbuntuTelemetry.cs;../../ExtendedTelemetry.cs;../../ISftpService.cs;../../SftpService.cs;../../RemoteFileFormats.cs;../../RemoteCommandSession.cs;../../ISystemdService.cs;../../SystemdService.cs" />
+    <Compile Include="../../ServerProfiles.cs;../../ConnectionManager.cs;../../ServerProbe.cs;../../ISshService.cs;../../SshService.cs;../../UiText.cs;../../UbuntuTelemetry.cs;../../ExtendedTelemetry.cs;../../ISftpService.cs;../../SftpService.cs;../../RemoteFileFormats.cs;../../RemoteCommandSession.cs;../../ISystemdService.cs;../../SystemdService.cs;../../DockerService.cs;../../DockerViewModel.cs;../../PrivateKeyImport.cs;../../ConnectionLogEntry.cs" />
   </ItemGroup>
 </Project>

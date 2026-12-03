@@ -44,6 +44,10 @@ async function fixture(name,total){
         const bootstrap={hostname:name,'uname -r':'fixture','cat /proc/uptime':'100 1'};
         let body='';
         if(command in bootstrap) body=bootstrap[command];
+        else if(command === 'export LC_ALL=C; command -v docker >/dev/null 2>&1 || exit 127; docker --version')
+          body='Docker version 29.0.0, build fixture\n';
+        else if(command === "export LC_ALL=C; docker container ls --all --no-trunc --format '{{json .}}'")
+          body=JSON.stringify({ID:'1234567890123456', Names:name+'-container', Image:'fixture', State:'running', Status:'Up 2 hours', Ports:''})+'\n';
         // Завершаем TCP без SSH DISCONNECT, как при потере сети.
         else if(command==='fixture-drop') setTimeout(()=>{for(const peer of clients)peer._sock.destroy();},150);
         else if(command.includes('list-unit-files')) body=name+'.service enabled enabled\n';

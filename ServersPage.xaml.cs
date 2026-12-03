@@ -47,7 +47,8 @@ public partial class ServersPage : ContentPage
         await EditAsync(new ServerProfile(Guid.NewGuid(), "", "", 22, "", "", false));
 
     private async Task EditAsync(ServerProfile profile) =>
-        await Navigation.PushModalAsync(new ProfileEditorPage(profile, model.SaveAsync, () => model.Status));
+        await Navigation.PushModalAsync(new ProfileEditorPage(profile, model.SaveAsync,
+            () => model.KeyInfoAsync(profile.Id), () => model.Status));
 
     private async void MenuClicked(object? sender, EventArgs e)
     {
@@ -130,7 +131,14 @@ public partial class ServersPage : ContentPage
 
 internal sealed class ProfileEditorPage : ContentPage
 {
-    internal ProfileEditorPage(ServerProfile profile, Func<ServerProfile, Task<bool>> save, Func<string> error)
+    private PrivateKeyImport? draftKey;
+    private readonly Func<Task<(bool Present, string Fingerprint)>> keyInfo;
+    private readonly Label keyStatus = new() { TextColor = Color.FromArgb("#B1BDD0") };
+    private bool closed;
+    private bool busy;
+
+    internal ProfileEditorPage(ServerProfile profile, Func<ServerProfile, PrivateKeyImport?, Task<bool>> save,
+        Func<Task<(bool Present, string Fingerprint)>> keyInfo, Func<string> error)
     {
         SafeAreaEdges = SafeAreaEdges.All;
         BackgroundColor = Color.FromArgb("#0C121C");
@@ -144,15 +152,60 @@ internal sealed class ProfileEditorPage : ContentPage
         var port = Field(UiText.Get("SSH-порт"), profile.Port.ToString(CultureInfo.InvariantCulture), Keyboard.Numeric);
         var user = Field(UiText.Get("Пользователь SSH"), profile.User);
         var fingerprint = Field(UiText.Get("Отпечаток Ed25519 (SHA256:…)"), profile.Fingerprint);
+        this.keyInfo = keyInfo;
+        var phrase = Field(UiText.Get("Парольная фраза, если есть"), "");
+        phrase.IsPassword = true;
+#if ANDROID
+        phrase.HandlerChanged += (_, _) =>
+        {
+            if (phrase.Handler?.PlatformView is Android.Views.View view)
+            {
+                view.SaveEnabled = false;
+                if (OperatingSystem.IsAndroidVersionAtLeast(26))
+                    view.ImportantForAutofill = Android.Views.ImportantForAutofill.No;
+            }
+        };
+#endif
+        var import = new Button { Text = UiText.Get("Импортировать приватный ключ") };
         var submit = new Button { Text = UiText.Get("Сохранить") };
         var cancel = new Button { Text = UiText.Get("Отмена") };
         var status = new Label { TextColor = Color.FromArgb("#F2BA7A") };
-        cancel.Clicked += async (_, _) => await Navigation.PopModalAsync();
+        void SetBusy(bool value)
+        {
+            busy = value;
+            import.IsEnabled = submit.IsEnabled = cancel.IsEnabled = !value;
+        }
+        cancel.Clicked += async (_, _) => await CloseAsync();
+        import.Clicked += async (_, _) =>
+        {
+            if (busy || !AppSecurity.CanInteract) return;
+            string secret = phrase.Text ?? "";
+            phrase.Text = "";
+            SetBusy(true);
+            try
+            {
+                await using var input = await DashboardViewModel.OpenPrivateKeyAsync();
+                if (input is null) return;
+                var picked = await PrivateKeyImport.ReadAsync(input, secret);
+                if (closed || !AppSecurity.CanInteract)
+                {
+                    picked.Dispose();
+                    return;
+                }
+                draftKey?.Dispose();
+                draftKey = picked;
+                keyStatus.Text = UiText.Get("Ключ выбран для сохранения.") + "\n" + picked.Fingerprint;
+                status.Text = "";
+            }
+            catch (SshUserException problem) { status.Text = problem.Message; }
+            catch (Exception) { status.Text = UiText.Get("Не удалось прочитать файл приватного ключа."); }
+            finally { SetBusy(false); }
+        };
         submit.Clicked += async (_, _) =>
         {
-            if (!submit.IsEnabled)
-                return;
-            submit.IsEnabled = false;
+            if (busy || !AppSecurity.CanInteract) return;
+            phrase.Text = "";
+            SetBusy(true);
             try
             {
                 int.TryParse(port.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int number);
@@ -160,13 +213,13 @@ internal sealed class ProfileEditorPage : ContentPage
                 {
                     Name = name.Text ?? "", Host = host.Text ?? "", Port = number,
                     User = user.Text ?? "", Fingerprint = fingerprint.Text ?? ""
-                });
+                }, draftKey);
                 if (saved)
-                    await Navigation.PopModalAsync();
+                    await CloseAsync();
                 else
                     status.Text = error();
             }
-            finally { submit.IsEnabled = true; }
+            finally { SetBusy(false); }
         };
         Content = new ScrollView
         {
@@ -175,12 +228,51 @@ internal sealed class ProfileEditorPage : ContentPage
                 Padding = 16, Spacing = 8, Children =
                 {
                     new Label { Text = UiText.Get("Профиль сервера"), TextColor = Colors.White, FontSize = 20 },
-                    name, host, port, user, fingerprint,
+                    name, host, port, user, fingerprint, phrase, import, keyStatus,
                     new Label { Text = UiText.Get("Изменение профиля закрывает его открытые подключения. После смены адреса или порта подтвердите отпечаток заново."), TextColor = Color.FromArgb("#B1BDD0") },
                     status, submit, cancel
                 }
             }
         };
+    }
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        if (draftKey is not null) return;
+        try
+        {
+            var (present, fingerprint) = await keyInfo();
+            if (closed || draftKey is not null || !AppSecurity.CanInteract) return;
+            keyStatus.Text = present
+                ? UiText.Get("Приватный ключ импортирован.") + (fingerprint.Length == 0 ? "" : "\n" + fingerprint)
+                : UiText.Get("Приватный ключ не импортирован.");
+        }
+        catch (Exception) { keyStatus.Text = UiText.Get("Не удалось проверить наличие ключа."); }
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (!busy) _ = CloseAsync();
+        return true;
+    }
+
+    private Task CloseAsync()
+    {
+        closed = true;
+        draftKey?.Dispose();
+        draftKey = null;
+        return Navigation.PopModalAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        if (!Navigation.ModalStack.Contains(this))
+        {
+            closed = true;
+            draftKey?.Dispose();
+            draftKey = null;
+        }
+        base.OnDisappearing();
     }
 }
 
